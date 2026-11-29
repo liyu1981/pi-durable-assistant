@@ -90,7 +90,7 @@ var Todo = harness.DefineTool(durable.ToolRegistration{
 	ToolSchema: ai.ToolSchema{
 		Name: "todo", Description: "Manage todos: add creates one, done marks a matching one complete",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
-			"action": map[string]any{"type": "string", "enum": []any{"add", "done"}}, "text": map[string]any{"type": "string"},
+			"action": map[string]any{"type": "string", "enum": []any{"add", "done", "list", "query"}}, "text": map[string]any{"type": "string"},
 		}, "required": []any{"action", "text"}},
 	},
 	Replay: durable.ReplaySafe,
