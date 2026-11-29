@@ -99,23 +99,56 @@ var Todo = harness.DefineTool(durable.ToolRegistration{
 		action, _ := input["action"].(string)
 		text, _ := input["text"].(string)
 		result, err := applyOnce(ctx, api, func(notes *docs.NotesDoc) string {
-			if action == "add" {
+			switch action {
+			case "add":
 				notes.Todos = append(notes.Todos, docs.Todo{Text: text})
 				return "Added:" + text
-			}
-			for i := range notes.Todos {
-				if !notes.Todos[i].Done && notes.Todos[i].Text == text {
-					notes.Todos[i].Done = true
-					return "done:" + notes.Todos[i].Text
+			case "done":
+				for i := range notes.Todos {
+					if !notes.Todos[i].Done && notes.Todos[i].Text == text {
+						notes.Todos[i].Done = true
+						return "done:" + notes.Todos[i].Text
+					}
 				}
-			}
-			for i := range notes.Todos {
-				if !notes.Todos[i].Done && strings.Contains(notes.Todos[i].Text, text) {
-					notes.Todos[i].Done = true
-					return "done:" + notes.Todos[i].Text
+				for i := range notes.Todos {
+					if !notes.Todos[i].Done && strings.Contains(notes.Todos[i].Text, text) {
+						notes.Todos[i].Done = true
+						return "done:" + notes.Todos[i].Text
+					}
 				}
+				return "todo not found:" + text
+			case "list":
+				doneFlag := false
+				if v, ok := input["done"]; ok {
+					doneFlag = v.(bool)
+				}
+				var listed []string
+				for i, t := range notes.Todos {
+					if t.Done == doneFlag {
+						listed = append(listed, fmt.Sprintf("%d. %s [%v]", i+1, t.Text, map[bool]string{true: "done", false: "undone"}[t.Done]))
+					}
+				}
+				if len(listed) == 0 {
+					status := "undone"
+					if doneFlag {
+						status = "completed"
+					}
+					return "No " + status + " todos"
+				}
+				return strings.Join(listed, "\n")
+			case "query":
+				var matched []string
+				for i, t := range notes.Todos {
+					if strings.Contains(t.Text, text) {
+						matched = append(matched, fmt.Sprintf("%d. %s", i+1, t.Text))
+					}
+				}
+				if len(matched) == 0 {
+					return "No matching todos"
+				}
+				return strings.Join(matched, "\n")
 			}
-			return "todo not found:" + text
+			return "unknown action"
 		})
 		if err != nil {
 			return durable.ToolExecutionResult{}, err
