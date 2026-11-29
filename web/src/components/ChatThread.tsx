@@ -368,7 +368,14 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
                     className={copiedId === entry.id ? "text-emerald-600" : ""}
                   />
                 </Button>
-                <span>{entry.timestamp ? formatTime(entry.timestamp) : ""}</span>
+                {entry.prevEntryTimestamp !== undefined && entry.prevEntryTimestamp > 0 ? (
+                  <span>
+                    {entry.timestamp ? formatTime(entry.timestamp) : ""}
+                    {entry.tokensPerSecond !== undefined && ` @ ${entry.tokensPerSecond} tok/s`}
+                  </span>
+                ) : (
+                  <span>{entry.timestamp ? formatTime(entry.timestamp) : ""}</span>
+                )}
               </div>
             </>
           ) : null}

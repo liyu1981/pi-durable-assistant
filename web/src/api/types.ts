@@ -33,6 +33,8 @@ export interface AssistantEntry {
   toolCalls?: ToolCallView[];
   error?: string;
   timestamp?: number;
+  prevEntryTimestamp?: number;
+  tokensPerSecond?: number;
 }
 
 export interface ToolEntry {

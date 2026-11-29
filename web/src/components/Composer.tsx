@@ -1,4 +1,10 @@
-import { Cancel01Icon, PaperclipIcon, SendIcon, StopIcon } from "@hugeicons/core-free-icons";
+import {
+  Cancel01Icon,
+  PaperclipIcon,
+  SendIcon,
+  SettingsIcon,
+  StopIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -6,15 +12,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { activateLLMProfile, getLLMProfiles, post, sendMessage } from "../api/client";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { getLLMProfiles, post, sendMessage } from "../api/client";
 import {
   activeLLMProfileIdAtom,
   attachmentsAtom,
@@ -24,8 +24,8 @@ import {
   llmProfilesAtom,
   type PendingAttachment,
   sendingAtom,
-  serverInfoAtom,
   steerAtom,
+  systemSettingsOpenAtom,
   viewAtom,
 } from "../atoms";
 import { makeKeyFactory, newRequestId } from "../lib/format";
@@ -240,7 +240,7 @@ export function Composer({ onEnsureConversation, onSent }: ComposerProps) {
   const [sending, setSending] = useAtom(sendingAtom);
   const [profiles, setProfiles] = useAtom(llmProfilesAtom);
   const [activeProfileId, setActiveProfileId] = useAtom(activeLLMProfileIdAtom);
-  const setServerInfo = useSetAtom(serverInfoAtom);
+  const setSystemSettingsOpen = useSetAtom(systemSettingsOpenAtom);
   const [steer, setSteer] = useAtom(steerAtom);
   const currentId = useAtomValue(currentConversationIdAtom);
   const view = useAtomValue(viewAtom);
@@ -364,23 +364,6 @@ export function Composer({ onEnsureConversation, onSent }: ComposerProps) {
     const minimum = draft.split("\n").length * 24;
     element.style.height = `${Math.min(Math.max(element.scrollHeight, minimum), 140)}px`;
   }, [draft]);
-
-  const switchProfile = async (id: string) => {
-    const profileId = Number(id);
-    try {
-      const result = await activateLLMProfile(profileId);
-      setActiveProfileId(profileId);
-      setServerInfo((current) =>
-        current ? { ...current, model: result.profile.model, api: result.profile.api } : current,
-      );
-      toast(`${result.profile.name} is now active.`, "success");
-    } catch (error) {
-      toast(
-        `Could not switch profile: ${error instanceof Error ? error.message : String(error)}`,
-        "error",
-      );
-    }
-  };
 
   const submit = async () => {
     if (sending) return;
@@ -537,23 +520,6 @@ export function Composer({ onEnsureConversation, onSent }: ComposerProps) {
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
             <div className="flex flex-wrap items-center gap-2">
-              {profiles.length > 0 ? (
-                <Select
-                  value={String(activeProfileId ?? "")}
-                  onValueChange={(value) => value && void switchProfile(value)}
-                >
-                  <SelectTrigger className="h-8 w-auto min-w-32" aria-label="Active model profile">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {profiles.map((profile) => (
-                      <SelectItem key={profile.id} value={String(profile.id)}>
-                        {profile.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : null}
               <Button
                 variant="ghost"
                 size="sm"
@@ -572,6 +538,24 @@ export function Composer({ onEnsureConversation, onSent }: ComposerProps) {
               ) : null}
             </div>
             <div className="flex items-center gap-2">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Model provider settings"
+                      onClick={() => setSystemSettingsOpen(true)}
+                    />
+                  }
+                >
+                  <HugeiconsIcon icon={SettingsIcon} strokeWidth={2} />
+                </TooltipTrigger>
+                <TooltipContent>
+                  {profiles.find((profile) => profile.id === activeProfileId)?.name ??
+                    "Model provider settings"}
+                </TooltipContent>
+              </Tooltip>
               {(view?.inbox ?? 0) > 0 ? (
                 <Badge variant="secondary">Queued: {view?.inbox}</Badge>
               ) : null}
