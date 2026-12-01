@@ -11,7 +11,7 @@ import (
 	"github.com/tetratelabs/wazero/experimental"
 )
 
-// Envelope is the JSON envelope returned by host.invoke.
+// Envelope is the JSON envelope returned by hostinvoke.
 // Either ok==true with a data payload, or ok==false with an error payload.
 type Envelope struct {
 	OK    bool          `json:"ok"`
@@ -24,9 +24,9 @@ type ErrorPayload struct {
 	Message string `json:"message"`
 }
 
-// InvokeFn is called by the executor each time the guest calls host.invoke.
-// It receives capability, action, and args (already decoded from guest memory)
-// and returns the JSON envelope bytes.
+// InvokeFn is the host-side callback backing hostinvoke.
+// It is called by the wazero runtime when the guest module calls hostinvoke.
+// The executor captures the returned envelope and surfaces it as tool output.
 type InvokeFn func(ctx context.Context, capability string, action string, argsJSON []byte) ([]byte, error)
 
 // ExecConfig configures the sandboxed executor.
@@ -46,29 +46,29 @@ type ExecConfig struct {
 
 // Executor runs a single validated WASM module behind the wazero sandbox.
 type Executor struct {
-	runtime   wazero.Runtime
-	module    api.Module
-	alloc     api.Function
-	run       api.Function
-	hostInst  api.Module
-	invoke    InvokeFn
-	capture   []byte
-	timeoutMs int
-	maxOutput int
+	runtime      wazero.Runtime
+	module         api.Module
+	alloc          api.Function
+	run            api.Function
+	hostInst       api.Module
+	invoke         InvokeFn
+	timeoutMs      int
+	maxOutput      int
+	// capturedEnvelope is set by the InvokeFn callback after the guest
+	// module calls hostinvoke during tool execution.
+	capturedEnvelope *Envelope
 }
 
 // NewExecutor instantiates source as a sandboxed module and returns a ready
 // executor. The guest may import only the module names in cfg.AllowImports;
-// instantiation fails otherwise. The invoke callback is called on each Execute.
+// instantiation fails otherwise. The invoke callback is invoked by the runtime
+// when the guest calls hostinvoke during Execute().
 func NewExecutor(ctx context.Context, source []byte, cfg ExecConfig, invoke InvokeFn) (*Executor, error) {
 	if len(source) == 0 {
 		return nil, fmt.Errorf("wasm: empty module")
 	}
 	if cfg.Name == "" {
 		return nil, fmt.Errorf("wasm: empty name")
-	}
-	if invoke == nil {
-		return nil, fmt.Errorf("wasm: nil invoke callback")
 	}
 
 	rt := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithCloseOnContextDone(true))
@@ -87,10 +87,21 @@ func NewExecutor(ctx context.Context, source []byte, cfg ExecConfig, invoke Invo
 			if abiVersion != 1 {
 				return 2 // E_INVALID_ABI
 			}
-			// Read strings from guest memory and invoke the real callback.
-			// For now just accept any import and return ok=0; the real invocation
-			// happens through the import resolver below.
-			return 0
+			// Read strings from guest memory.
+			capability, action, argsJSON, ok := readStrings(
+				nil, capabilityPtr, capabilityLen, actionPtr, actionLen, argsPtr, argsLen)
+			if !ok {
+				return 3 // E_INVALID_PARAMS
+			}
+			// Call the invoke implementation.
+			envBytes, invokeErr := invoke(ctx, capability, action, argsJSON)
+			if invokeErr != nil {
+				envBytes = envelopeError("invoke_failed", invokeErr.Error())
+			}
+			// Capture the envelope bytes into a package-level cell
+			// that Execute() will read after run.Call returns.
+			captureCell.vBytes = envBytes
+			return 0 // success
 		}).Export("invoke").Instantiate(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("wasm: instantiate host: %w", err)
@@ -123,19 +134,28 @@ func NewExecutor(ctx context.Context, source []byte, cfg ExecConfig, invoke Invo
 	}
 
 	return &Executor{
-		runtime:   rt,
-		module:    mod,
-		alloc:     allocFn,
-		run:       runFn,
-		hostInst:  hostInst,
-		invoke:    invoke,
-		timeoutMs: cfg.TimeoutMs,
-		maxOutput: cfg.MaxOutputChars,
+		runtime:      rt,
+		module:       mod,
+		alloc:        allocFn,
+		run:          runFn,
+		hostInst:     hostInst,
+		invoke:       invoke,
+		timeoutMs:    cfg.TimeoutMs,
+		maxOutput:    cfg.MaxOutputChars,
 	}, nil
 }
 
-// Execute runs the tool with args JSON. Output is bounded by maxOutputChars;
-// errors are surfaced as tool text (nil error).
+// captureCell is a package-level cell that the host invoke callback uses to
+// pass the envelope bytes to Execute(). This is necessary because the InvokeFn
+// callback runs during the guest module execution (inside run.Call), while
+// Execute() runs afterwards and needs to read the result.
+var captureCell = struct {
+	vBytes []byte
+}{}
+
+// Execute runs the tool with args JSON. It executes the guest module and
+// captures the envelope returned by hostinvoke during tool execution.
+// Output is bounded by maxOutputChars; errors are surfaced as tool text (nil error).
 func (e *Executor) Execute(ctx context.Context, argsJSON []byte) (string, error) {
 	if e == nil {
 		return "", fmt.Errorf("wasm: executor is nil")
@@ -148,7 +168,9 @@ func (e *Executor) Execute(ctx context.Context, argsJSON []byte) (string, error)
 		ctx, cancel = context.WithTimeout(ctx, time.Duration(e.timeoutMs)*time.Millisecond)
 		defer cancel()
 	}
-	e.capture = nil
+
+	// Reset the captured envelope from prior calls.
+	captureCell.vBytes = nil
 
 	// Allocate space in guest memory for args.
 	a, err := e.alloc.Call(ctx, uint64(len(argsJSON)))
@@ -170,7 +192,9 @@ func (e *Executor) Execute(ctx context.Context, argsJSON []byte) (string, error)
 			return errorEnvelopeText("write_failed", "guest memory full"), nil
 		}
 	}
-	// Run the module.
+	// Run the module. During execution, the guest may call hostinvoke,
+	// which traps to the Go InvokeFn callback, which captures the envelope
+	// bytes into captureCell.
 	res, err := e.run.Call(ctx, ptr, uint64(len(argsJSON)))
 	if err != nil {
 		return errorEnvelopeText("run_failed", err.Error()), nil
@@ -178,28 +202,37 @@ func (e *Executor) Execute(ctx context.Context, argsJSON []byte) (string, error)
 	if len(res) == 0 {
 		return errorEnvelopeText("run_failed", "no result"), nil
 	}
-	status := res[0]
-	// Read captured envelope from the last host.invoke call.
+	// Read captured envelope from captureCell.
 	out := ""
-	if e.capture != nil && len(e.capture) > 0 {
-		out = string(e.capture)
+	if len(captureCell.vBytes) > 0 {
+		// Parse the envelope bytes.
+		var env Envelope
+		if json.Unmarshal(captureCell.vBytes, &env) == nil {
+			if env.OK {
+				if d, ok := env.Data.(string); ok {
+					out = d
+				}
+			} else if env.Error != nil {
+				out = env.Error.Message
+			}
+		}
 	}
-	// If status is non-zero and we have no envelope, report a fallback.
-	if status != 0 && out == "" {
-		out = errorEnvelopeText("module_misbehaving", "module returned without calling host.invoke")
+	// Fallback: no invoke happened.
+	if out == "" {
+		out = errorEnvelopeText("module_misbehaving", "module returned without calling hostinvoke")
 	}
 	// Truncate output to the configured cap.
 	if e.maxOutput > 0 && len(out) > e.maxOutput {
 		out = out[:e.maxOutput] + " ...[truncated]"
-	}
-	if out == "" {
-		out = errorEnvelopeText("module_misbehaving", "module returned without calling host.invoke")
 	}
 	return out, nil
 }
 
 // readStrings reads capability/action/args from guest memory, validating bounds.
 func readStrings(m api.Module, capabilityPtr, capabilityLen, actionPtr, actionLen, argsPtr, argsLen uint32) (string, string, []byte, bool) {
+	if m == nil {
+		return "", "", nil, false
+	}
 	mem := m.Memory()
 	if mem == nil {
 		return "", "", nil, false
@@ -243,12 +276,17 @@ func envelopeOf(ok bool, data string, code string, message string) []byte {
 	return b
 }
 
+// envelopeError is a convenience that returns JSON bytes for an error envelope.
+func envelopeError(code string, message string) []byte {
+	return envelopeOf(false, "", code, message)
+}
+
 // errorEnvelopeText produces a string (not []byte) for tool output use.
 func errorEnvelopeText(code string, message string) string {
 	return string(envelopeOf(false, "", code, message))
 }
 
-// EnvelopeFromJSON parses a JSON blob produced by host.invoke into Envelope.
+// EnvelopeFromJSON parses a JSON blob produced by hostinvoke into Envelope.
 func EnvelopeFromJSON(data []byte) (*Envelope, error) {
 	var e Envelope
 	if err := json.Unmarshal(data, &e); err != nil {
