@@ -4,6 +4,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Config is the complete runtime configuration. Secrets are never logged.
@@ -21,6 +22,12 @@ type Config struct {
 	HTTPSPort     int
 	CertFile      string
 	KeyFile       string
+	WasmDir       string
+	WasmMaxBytes  int64
+	WasmMaxModule int
+	WasmTimeoutMs int
+	WasmMemBytes  int64
+	WasmAllowImm  string
 }
 
 func env(name, fallback string) string {
@@ -54,7 +61,40 @@ func Load() Config {
 		HTTPSPort:     envInt("HTTPS_PORT", 3443),
 		CertFile:      env("TLS_CERT_FILE", "certs/localhost.pem"),
 		KeyFile:       env("TLS_KEY_FILE", "certs/localhost-key.pem"),
+		WasmDir:       env("WASM_TOOLS_DIR", ""),
+		WasmMaxBytes:  envBytes("WASM_MAX_MODULE_BYTES", 8*1024*1024),
+		WasmMaxModule: envInt("WASM_MAX_MODULES", 32),
+		WasmTimeoutMs: envInt("WASM_TIMEOUT_MS", 30000),
+		WasmMemBytes:  envBytes("WASM_MAX_MEMORY_BYTES", 64*1024*1024),
+		WasmAllowImm:  env("WASM_ALLOW_IMPORTS", ""),
 	}
+}
+
+func envBytes(name string, fallback int64) int64 {
+	return parseBytes(os.Getenv(name), fallback)
+}
+
+func parseBytes(value string, fallback int64) int64 {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return fallback
+	}
+	multiplier := int64(1)
+	for _, suffix := range []struct {
+		s string
+		m int64
+	}{{"KB", 1024}, {"MB", 1024 * 1024}, {"GB", 1024 * 1024 * 1024}, {"B", 1}} {
+		if strings.HasSuffix(strings.ToUpper(value), suffix.s) {
+			multiplier = suffix.m
+			value = strings.TrimSpace(value[:len(value)-len(suffix.s)])
+			break
+		}
+	}
+	n, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || n < 0 {
+		return fallback
+	}
+	return n * multiplier
 }
 
 func httpMode() string {

@@ -73,6 +73,28 @@ OBSIDIAN_ALLOW=AI Learning, X Ideas, VPS Tutorials
 # from cleanup and do not count towards this limit. Accepts bytes or KB/MB/GB.
 ARTIFACT_MAX_TOTAL_BYTES=4GB
 
+# ---------------------------------------------------------------- wasm tools
+# Directory holding .wasm modules and their <name>.json manifests. Empty uses
+# DATA_DIR/wasm.
+WASM_TOOLS_DIR=
+
+# Maximum size of one .wasm module. Accepts bytes or KB/MB/GB.
+WASM_MAX_MODULE_BYTES=8MB
+
+# Maximum number of loaded modules.
+WASM_MAX_MODULES=32
+
+# Per-call wall-clock deadline for a module, in milliseconds.
+WASM_TIMEOUT_MS=30000
+
+# Maximum memory per module, in bytes. Accepts bytes or KB/MB/GB.
+WASM_MAX_MEMORY_BYTES=64MB
+
+# Comma-separated import allow list beyond the default host.invoke.
+# Empty denies every import except host.invoke. Leave unset unless a module
+# needs an explicit extra import.
+WASM_ALLOW_IMPORTS=
+
 # ---------------------------------------------------------------- development
 # Development mode: bind 0.0.0.0:3111 and force HTTPS.
 # DEV=1
