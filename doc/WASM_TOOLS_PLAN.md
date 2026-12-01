@@ -244,3 +244,78 @@ holds: every mutating host capability call runs inside the tool's
 `api.Commit` callback, using the same commitment machinery as the Go tools,
 so replay and crash recovery behave identically. The module itself is
 stateless within one call; any durable state lives host-side.
+
+---
+
+# Implementation phases
+
+Each phase is small and independently verifiable; a phase should not start
+until the ones before it pass `pnpm check`. Anything that changes the host
+API contract or the manifest schema lands in its own phase before the code
+that consumes it.
+
+## Phase 0 — scaffolding
+- New package `internal/wasm` with a `package` doc comment and no behavior.
+- `WASM_TOOLS_DIR` and related config keys added to `internal/config`
+  (template, defaults, example config) with the file-format documentation.
+- Lands as: `go build` green, config parses, no behavior change.
+
+## Phase 1 — manifest validation
+- Pure Go loader: read the sibling `<name>.json` manifest; validate
+  `name` (basename match, `[a-z0-9_]+`), `abiVersion == 1`, `capabilities`
+  subset of {artifacts, knowledge, tasks} with unknown ones fatal, `replay`
+  safe|unsafe, `description` 1..200 chars, and the `parameters` structural
+  rules from the schema contract (incl. `additionalProperties: false`
+  required).
+- Unit tests over valid manifests, every invalid manifest case, and the
+  parameters validation matrix.
+- Lands as: loader unit-tested, nothing wired into the runtime.
+
+## Phase 2 — sandbox executor
+- `internal/wasm`: instantiate a validated module in wazero with the import
+  allowlist (only `host.invoke`), memory limit, wall-clock deadline, and
+  epoch interruption; per-module cached instance; output cap enforcement;
+  envelope parse + stable error codes surfaced as tool text.
+- Fixture `.wasm` modules built in-tree (no network fixtures) covering a
+  trivial passthrough tool and a failing tool.
+- Lands as: a module can be loaded and called in-process via Go tests.
+
+## Phase 3 — host API v1
+- Implement the three capability families (artifacts, knowledge, tasks)
+  over the native stores, one `host.invoke(abiVersion, capability, action,
+  argsJson) -> string` entry point with the envelope contract and
+  stable error codes, per-module capability allowlist enforcement, and
+  access checks against the already-installed native stores.
+- Mutations record through the same `api.Commit` path as native tools;
+  read-only verbs run outside commit.
+- Unit tests per capability per module with an in-tree fixture module.
+- Lands as: modules can read/write artifacts, read/write knowledge vaults,
+  and create (never mutate or delete) tasks — with replay-safe behavior.
+
+## Phase 4 — runtime wiring
+- In `internal/runtime/runtime.go`: build the wasm extension next to the
+  existing ones, install into the registry, fail soft (log + skip bad
+  modules, boot never crashes because of a module), surface the loaded
+  set in startup logging.
+- Wire `WASM_TOOLS_DIR`, config defaults, and the `pida config` template
+  update; document in README and ARCHITECTURE.md.
+- Lands as: `pnpm check` green with the wasm extension installed.
+
+## Phase 5 — frontend and docs
+- Settings UI / diagnostics surface for the loaded module list (name,
+  description, validation status) — deferred; only add the read-only
+  endpoint if the frontend needs it.
+- README/config docs updated; remove the "not supported" wasm notes where
+  they apply.
+- Lands as: docs consistent with the implementation.
+
+## Explicit non-goals carried into every phase
+- Remote module fetch, marketplace, or dynamic downloads.
+- Sharing PiG's extensions/sdk ABI — tools stay `durable.ToolRegistration`.
+- Browser-side WASM execution.
+
+## Contract rules for the phases
+- Manifest schema is frozen before Phase 1; changing it afterwards is a
+  versioned bump of `abiVersion`, not an edit.
+- `host.invoke` signature never changes without an `abiVersion` bump.
+- Every phase adds at least one test; no phase ships with red tests.
