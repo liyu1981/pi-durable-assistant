@@ -319,3 +319,57 @@ that consumes it.
   versioned bump of `abiVersion`, not an edit.
 - `host.invoke` signature never changes without an `abiVersion` bump.
 - Every phase adds at least one test; no phase ships with red tests.
+
+---
+
+# ABI v1 + execution contract (settled)
+
+Numeric-only host functions mean the module communicates with the host by
+calling `host.invoke`, and args flow through guest memory. The v1 contract:
+
+## Module requirements
+- exports memory (wasm32, minimum 1 page)
+- exports `tool_alloc(n i32) -> i32`: returns an offset in guest memory for
+  `n` bytes (bump allocator is valid); returns 0 on failure
+- exports `tool_run(args_ptr i32, args_len i32) -> i32 status`: guest copies
+  args out of the given region, does work through `host.invoke`, returns 0 on
+  success (nonzero = failure; the envelope is still produced)
+- the host never reads output bytes back from guest memory: output is the
+  last JSON envelope returned by the host function
+
+## host.invoke signature
+`invoke` (single import, module name `host`), numeric only:
+`invoke(abiVersion i32, capabilityPtr i32, capabilityLen i32, actionPtr i32,
+actionLen i32, argsPtr i32, argsLen i32) -> i32 status`
+
+Host reads capability/action/args from guest memory at the given offsets,
+validates the envelope contract, performs the capability action against the
+native store, captures the JSON envelope it returns, and returns status (0 on
+success). The captured envelope is the tool result text. On failure the host
+returns a non-zero status but still captures the envelope (`{ok:false,...}`);
+if no host.invoke call happened, the tool fails with an empty-result error.
+
+## Tool flow (host side)
+1. Execute receives validated args (map[string]any, from durable validation).
+2. JSON-encode the args; ask guest for `n = len(json)` via `tool_alloc`.
+3. Host writes JSON into guest memory at the returned offset.
+4. Host calls `tool_run(ptr, len)`; on ok, the captured envelope is the tool
+   text (bounded by maxOutputChars). Nonzero status -> tool text is the
+   envelope (status in `{error}` envelope) or a fallback error text.
+5. Output is bounded by maxOutputChars before it reaches the model.
+
+## Deadline + memory
+- wazero v1.12 has no epoch interruption; deadline enforcement uses
+  `context.WithTimeout` + `runtime.WithCloseOnContextDone(true)` and the
+  resulting module error surfacing as a tool failure (not a Go error).
+- Memory cap per instance via `WithMemoryLimitPages(ceil(memoryBytes/65536))`.
+- Import allowlist is enforced at instantiation time via the import resolver:
+  the guest may import only module `host` / function `invoke`; everything else
+  fails validation and the module is skipped at load.
+
+## Failure handling
+- Instantiate/validation/import problems are load-time errors (skip the
+  module with a log line, never crash boot).
+- Per-call failures (timeout, memory limit, unhandled runtime error,
+  missing exports) surface as tool text via the envelope (`ok:false`), never
+  as Go panics.
