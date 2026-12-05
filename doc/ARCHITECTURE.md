@@ -195,3 +195,16 @@ flowchart TB
 | Persistent documents | `internal/docs/docs.go`, `internal/personal/personal.go` |
 | Memory, skills, knowledge tools | `internal/personal`, `internal/knowledge` |
 | Dev faux provider | `cmd/faux-llm/main.go`, `scripts/dev.mjs` |
+
+## 6. Image handling decisions
+
+- **Target maximum dimension for LLM input:** 1344 px (square resize, aspect‑ratio preserved).
+- **Supported image formats:** JPEG (photographs, 85 % quality default), PNG (graphics/screenshots, lossless), WebP (alternative lossy), AVIF (future‑proof, smallest size).
+- **Default output format:** JPEG for photographs, PNG for graphics.
+- **Quality presets** (configurable via Settings page):
+  - Small: 640 px wide, 70 % JPEG quality.
+  - Medium: 1024 px wide, 80 % JPEG quality.
+  - Large: 1344 px wide, 85 % JPEG quality (default).
+- **Format priority:** JPEG → WebP → AVIF → PNG (fallback).
+- **Resize toggle** in UI settings page; when disabled original file is uploaded.
+- **User‑overridable settings** stored in `localStorage` per‑session, with a “Reset to defaults” button.
