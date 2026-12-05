@@ -286,15 +286,15 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
         <div key={entry.id} className="ml-auto flex w-full max-w-[85%] flex-col items-end gap-2">
           {entry.attachments && entry.attachments.length > 0 ? (
             <div className="flex flex-wrap justify-end gap-2">
-              {entry.attachments.map((attachment) => {
+              {entry.attachments.map((attachment, idx) => {
                 const url =
                   attachment.url ??
-                  (currentId !== null && attachment.index !== undefined
-                    ? imageUrl(currentId, entry.id, attachment.index)
+                  (currentId !== null
+                    ? imageUrl(currentId, entry.id, idx)
                     : undefined);
                 if (attachment.kind === "image" && url) {
                   return (
-                    <a key={url} href={url} target="_blank" rel="noopener noreferrer">
+                    <a key={idx} href={url} target="_blank" rel="noopener noreferrer">
                       <img
                         src={url}
                         alt={attachment.name}
@@ -312,8 +312,7 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
                 );
               })}
             </div>
-          ) : null}
-          {entry.text.trim() ? (
+          ) : null          {entry.text.trim() ? (
             <div className="whitespace-pre-wrap break-words rounded-2xl bg-primary px-4 py-3 text-sm text-primary-foreground">
               {entry.text}
             </div>
