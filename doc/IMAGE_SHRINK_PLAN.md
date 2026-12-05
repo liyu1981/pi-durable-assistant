@@ -34,10 +34,11 @@ Use **[squoosh](https://squoosh.app/)** (via `squoosh` npm package or WebAssembl
 - All processing happens in the browser; no image data leaves the client unless explicitly uploaded.
 - Ensure the upload endpoint validates MIME type and maximum file size server-side as a defense-in-depth measure.
 
-## Open Questions
-- Which image formats should be supported out of the box? (JPEG, PNG, WebP, AVIF, HEIC)
-- Should the compression quality be configurable per user role or globally?
-- How to handle very large originals (e.g., >10MP) — consider down‑sampling to a max width/height before Squoosh processing.
+## Open Questions (decisions)
+- **Supported formats:** JPEG, PNG, WebP, AVIF, HEIC (HEIC converted to JPEG/PNG before resampling). Decision: all five are supported out‑of‑the‑box.
+- **Target maximum dimension for LLM input:** 1344 px (square resize, aspect‑ratio preserved). Decision: set as the universal limit.
+- **Quality presets:** Small (640 px / 70 % JPEG), Medium (1024 px / 80 % JPEG), Large (1344 px / 85 % JPEG, default). Decision: configurable via Settings page with these three presets.
+- **Large‑file handling:** Originals larger than the target dimension are down‑sampled to 1344 px (preserving aspect ratio) before compression. Decision: always resample to the target dimension.
 - **Target maximum dimension for LLM input:** 1344 px (square resize preserving aspect ratio).
 
 ## Settings page
