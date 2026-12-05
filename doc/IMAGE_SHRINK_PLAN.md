@@ -1,0 +1,46 @@
+# Image Shrink Plan
+
+## Goal
+When a user uploads an image, shrink it to a smaller size before sending it to the backend as part of a prompt. This reduces bandwidth, storage, and processing cost.
+
+## Frontend Technique
+Use **[squoosh](https://squoosh.app/)** (via `squoosh` npm package or WebAssembly build) to resize and compress images in the browser before upload.
+
+### Implementation Steps
+1. **Add dependency**
+   ```bash
+   pnpm add @squoosh/lib   # or @squoosh/cli if preferred
+   ```
+2. **Create an image processing utility**
+   - Accept a `File` or `Blob` from the file input.
+   - Use Squoosh's `resize` and `quantize` operations to produce a smaller `Blob`.
+   - Optionally set target dimensions, quality, or format (WebP/AVIF).
+3. **Upload the compressed blob**
+   - Send the resulting `Blob` (or its `ArrayBuffer`) to the backend via the existing upload endpoint.
+   - Preserve the original filename or append a suffix to indicate it's compressed.
+4. **Fallback**
+   - If Squoosh fails (e.g., unsupported format), upload the original file and log a warning.
+
+## UI Considerations
+- Show a preview of the original and compressed sizes.
+- Provide a slider or preset choices (e.g., "Small", "Medium", "Large") for quality/resolution.
+- Display the estimated reduction in KB/MB.
+
+## Backend (no code change needed)
+- The backend already accepts image prompts as `multipart/form-data` or `blob`; no schema change required.
+- Optionally, validate that the received image meets size expectations and reject oversized payloads with a helpful error.
+
+## Security & Privacy
+- All processing happens in the browser; no image data leaves the client unless explicitly uploaded.
+- Ensure the upload endpoint validates MIME type and maximum file size server-side as a defense-in-depth measure.
+
+## Open Questions
+- Which image formats should be supported out of the box? (JPEG, PNG, WebP, AVIF)
+- Should the compression quality be configurable per user role or globally?
+- How to handle very large originals (e.g., >10MP) — consider down‑sampling to a max width/height before Squoosh processing.
+
+## Next Steps
+1. Prototype the squoosh utility in a small React component.
+2. Add UI controls and integrate with the existing file‑upload flow.
+3. Run integration tests to verify the compressed blob reaches the backend correctly.
+4. Update documentation (this file) and the ARCHITECTURE.md if needed.
