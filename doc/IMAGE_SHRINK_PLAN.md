@@ -35,7 +35,7 @@ Use **[squoosh](https://squoosh.app/)** (via `squoosh` npm package or WebAssembl
 - Ensure the upload endpoint validates MIME type and maximum file size server-side as a defense-in-depth measure.
 
 ## Open Questions
-- Which image formats should be supported out of the box? (JPEG, PNG, WebP, AVIF)
+- Which image formats should be supported out of the box? (JPEG, PNG, WebP, AVIF, HEIC)
 - Should the compression quality be configurable per user role or globally?
 - How to handle very large originals (e.g., >10MP) — consider down‑sampling to a max width/height before Squoosh processing.
 - **Target maximum dimension for LLM input:** 1344 px (square resize preserving aspect ratio).
@@ -48,7 +48,8 @@ Practical default configuration for the image resize flow:
   - *Small*: 640 px wide, 70 % JPEG quality.
   - *Medium*: 1024 px wide, 80 % JPEG quality.
   - *Large*: 1344 px wide, 85 % JPEG quality (default).
-- **Format priority:** JPEG → WebP → AVIF → PNG (fallback).
+- **Format priority:** JPEG → WebP → HEIC (converted to JPEG/PNG) → AVIF → PNG (fallback).
+- **HEIC handling:** Uploaded HEIC files are automatically converted to JPEG (photographs) or PNG (graphics) before resampling to the target dimension.
 - **Enable/Disable resize toggle** in the UI settings page; when disabled the original file is uploaded unchanged.
 - **User‑overridable settings** stored in localStorage per‑session, with a “Reset to defaults” button.
 - The settings page UI should expose sliders or dropdowns for these options and persist the choices across reloads.

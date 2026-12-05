@@ -199,12 +199,13 @@ flowchart TB
 ## 6. Image handling decisions
 
 - **Target maximum dimension for LLM input:** 1344 px (square resize, aspect‑ratio preserved).
-- **Supported image formats:** JPEG (photographs, 85 % quality default), PNG (graphics/screenshots, lossless), WebP (alternative lossy), AVIF (future‑proof, smallest size).
+- **Supported image formats:** JPEG (photographs, 85 % quality default), PNG (graphics/screenshots, lossless), WebP (alternative lossy), AVIF (future‑proof, smallest size), HEIC (converted to JPEG/PNG).
 - **Default output format:** JPEG for photographs, PNG for graphics.
 - **Quality presets** (configurable via Settings page):
   - Small: 640 px wide, 70 % JPEG quality.
   - Medium: 1024 px wide, 80 % JPEG quality.
   - Large: 1344 px wide, 85 % JPEG quality (default).
-- **Format priority:** JPEG → WebP → AVIF → PNG (fallback).
+- **Format priority:** JPEG → WebP → HEIC (converted to JPEG/PNG) → AVIF → PNG (fallback).
 - **Resize toggle** in UI settings page; when disabled original file is uploaded.
 - **User‑overridable settings** stored in `localStorage` per‑session, with a “Reset to defaults” button.
+- **Large‑file handling:** Originals larger than the target dimension are down‑sampled to 1344 px (preserving aspect ratio) before compression; HEIC files are first converted to JPEG/PNG then resampled.
