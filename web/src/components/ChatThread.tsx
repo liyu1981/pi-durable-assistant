@@ -289,12 +289,10 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
               {entry.attachments.map((attachment, idx) => {
                 const url =
                   attachment.url ??
-                  (currentId !== null
-                    ? imageUrl(currentId, entry.id, idx)
-                    : undefined);
+                  (currentId !== null ? imageUrl(currentId, entry.id, idx) : undefined);
                 if (attachment.kind === "image" && url) {
                   return (
-                    <a key={idx} href={url} target="_blank" rel="noopener noreferrer">
+                    <a key={url} href={url} target="_blank" rel="noopener noreferrer">
                       <img
                         src={url}
                         alt={attachment.name}
@@ -312,7 +310,7 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
                 );
               })}
             </div>
-          ) : null
+          ) : null}
           {entry.text.trim() ? (
             <div className="whitespace-pre-wrap break-words rounded-2xl bg-primary px-4 py-3 text-sm text-primary-foreground">
               {entry.text}

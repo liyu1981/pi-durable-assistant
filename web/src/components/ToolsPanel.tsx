@@ -1,14 +1,14 @@
 import { ToolboxIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useCallback, useEffect, useState, useMemo } from "react";
-import { Input } from "@/components/ui/input";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { get } from "../api/client";
 import type { ToolInfo, ToolsData } from "../api/types";
 import { useToast } from "../lib/useToast";
-import { LoadingState, StatusMessage } from "./ui";
+import { StatusMessage } from "./ui";
 
 /** Tools whose schema has argument properties are inspectable. */
 function parameterNames(tool: ToolInfo): string[] {
@@ -42,18 +42,6 @@ export function ToolsPanel() {
     void refresh();
   }, [refresh]);
 
-  // Group tools by extension
-  const groupedTools = useMemo(() => {
-    if (!tools) return {};
-    const groups: Record<string, ToolInfo[]> = {};
-    tools.forEach((tool) => {
-      const ext = tool.extension || "Uncategorized";
-      if (!groups[ext]) groups[ext] = [];
-      groups[ext].push(tool);
-    });
-    return groups;
-  }, [tools]);
-
   // Filter tools by search text
   const filteredTools = useMemo(() => {
     if (!tools) return [];
@@ -62,7 +50,7 @@ export function ToolsPanel() {
       (tool: ToolInfo) =>
         tool.name.toLowerCase().includes(lowerFilter) ||
         tool.description.toLowerCase().includes(lowerFilter) ||
-        (tool.extension && tool.extension.toLowerCase().includes(lowerFilter)),
+        tool.extension?.toLowerCase().includes(lowerFilter),
     );
   }, [tools, filter]);
 
@@ -111,7 +99,7 @@ export function ToolsPanel() {
             <p className="text-sm text-muted-foreground">No tools registered.</p>
           ) : null}
           {Object.entries(groupedFilteredTools).map(([extension, extTools]) => {
-            const isCollapsed = extension === "Uncategorized" ? true : false;
+            const isCollapsed = extension === "Uncategorized";
             return (
               <details key={extension} open={!isCollapsed} className="mb-3">
                 <summary className="cursor-pointer text-sm font-medium flex items-center justify-between">
