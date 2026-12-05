@@ -62,7 +62,7 @@ export function ToolsPanel() {
       (tool: ToolInfo) =>
         tool.name.toLowerCase().includes(lowerFilter) ||
         tool.description.toLowerCase().includes(lowerFilter) ||
-        (tool.extension && tool.extension.toLowerCase().includes(lowerFilter))
+        (tool.extension && tool.extension.toLowerCase().includes(lowerFilter)),
     );
   }, [tools, filter]);
 
@@ -113,11 +113,7 @@ export function ToolsPanel() {
           {Object.entries(groupedFilteredTools).map(([extension, extTools]) => {
             const isCollapsed = extension === "Uncategorized" ? true : false;
             return (
-              <details
-                key={extension}
-                open={!isCollapsed}
-                className="mb-3"
-              >
+              <details key={extension} open={!isCollapsed} className="mb-3">
                 <summary className="cursor-pointer text-sm font-medium flex items-center justify-between">
                   <span>{extension}</span>
                   <span className="text-xs text-muted-foreground">

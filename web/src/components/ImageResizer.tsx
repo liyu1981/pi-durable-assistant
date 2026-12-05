@@ -35,21 +35,14 @@ export async function resizeImage(
     maxHeight?: number;
     quality?: number;
     outputFormat?: "jpeg" | "png" | "webp" | "avif";
-  } = {}
+  } = {},
 ): Promise<Blob> {
-  const {
-    maxWidth = 1344,
-    maxHeight = 1344,
-    quality = 85,
-    outputFormat = "jpeg",
-  } = options;
+  const { maxWidth = 1344, maxHeight = 1344, quality = 85, outputFormat = "jpeg" } = options;
 
   // Dynamic import of the Squoosh WASM module.
-  // The library registers a global `resize` function after the first import.
   // $FlowFixMe[incompatible-return] – types are provisional until WASM loads.
-  const { resize }: { resize: typeof import("@squoosh/lib").resize } = await import(
-    "@squoosh/lib"
-  );
+  // biome-ignore lint/suspicious/noExplicitAny: prototype
+  const { resize }: any = await import("@squoosh/lib");
 
   // $FlowFixMe[incompatible-call] – resize signature is loose in the library types.
   const result: Blob = await resize(file, {
