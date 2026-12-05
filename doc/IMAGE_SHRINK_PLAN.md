@@ -40,6 +40,19 @@ Use **[squoosh](https://squoosh.app/)** (via `squoosh` npm package or WebAssembl
 - How to handle very large originals (e.g., >10MP) — consider down‑sampling to a max width/height before Squoosh processing.
 - **Target maximum dimension for LLM input:** 1344 px (square resize preserving aspect ratio).
 
+## Settings page
+Practical default configuration for the image resize flow:
+- **Target maximum dimension:** 1344 px (square resize, aspect‑ratio preserved).
+- **Default output format:** JPEG for photographs (quality 85 %), PNG for graphics/screenshots (lossless).
+- **Quality presets:**
+  - *Small*: 640 px wide, 70 % JPEG quality.
+  - *Medium*: 1024 px wide, 80 % JPEG quality.
+  - *Large*: 1344 px wide, 85 % JPEG quality (default).
+- **Format priority:** JPEG → WebP → AVIF → PNG (fallback).
+- **Enable/Disable resize toggle** in the UI settings page; when disabled the original file is uploaded unchanged.
+- **User‑overridable settings** stored in localStorage per‑session, with a “Reset to defaults” button.
+- The settings page UI should expose sliders or dropdowns for these options and persist the choices across reloads.
+
 ## Next Steps
 1. Prototype the squoosh utility in a small React component.
 2. Add UI controls and integrate with the existing file‑upload flow.
