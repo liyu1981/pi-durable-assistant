@@ -38,6 +38,7 @@ Use **[squoosh](https://squoosh.app/)** (via `squoosh` npm package or WebAssembl
 - Which image formats should be supported out of the box? (JPEG, PNG, WebP, AVIF)
 - Should the compression quality be configurable per user role or globally?
 - How to handle very large originals (e.g., >10MP) — consider down‑sampling to a max width/height before Squoosh processing.
+- **Target maximum dimension for LLM input:** 1344 px (square resize preserving aspect ratio).
 
 ## Next Steps
 1. Prototype the squoosh utility in a small React component.
