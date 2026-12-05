@@ -312,7 +312,8 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
                 );
               })}
             </div>
-          ) : null          {entry.text.trim() ? (
+          ) : null
+          {entry.text.trim() ? (
             <div className="whitespace-pre-wrap break-words rounded-2xl bg-primary px-4 py-3 text-sm text-primary-foreground">
               {entry.text}
             </div>
