@@ -1,13 +1,13 @@
 /**
- * Client-side image shrinking for prompt attachments.
+ * Client-side image shrinking for prompt attachments, powered by the `@jsquash/*`
+ * WASM codecs (the maintained, browser-ready fork of Squoosh's codecs).
  *
- * Resizes an uploaded image so its longest side fits within the target dimension
- * (default 1344 px, the LLM input limit), preserving aspect ratio, and re-encodes
- * it as JPEG (photos) or PNG (lossless graphics). HEIC/HEIF sources are decoded
- * first via `heic2any` because browsers cannot render them in `<img>`/canvas.
+ * Pipeline: decode (mozjpeg/oxipng/libwebp, or canvas for AVIF/HEIC) -> WASM
+ * resize (lanczos3) -> WASM encode (mozjpeg, oxipng or libwebp). The longest side is
+ * clamped to the LLM input limit (default 1344 px) while preserving aspect ratio.
+ * HEIC/HEIF sources are decoded first via `heic2any`.
  *
- * All processing happens in the browser; nothing is uploaded until the user sends
- * the message.
+ * Everything runs in the browser; nothing is uploaded until the user sends.
  */
 
 export type ShrinkFormat = "jpeg" | "png" | "webp";
@@ -45,6 +45,10 @@ const HEIC_TYPES = new Set([
 ]);
 const HEIC_EXTENSIONS = new Set(["heic", "heif"]);
 
+function mimeOf(file: Blob): string {
+  return (file.type || "").toLowerCase().split(";")[0].trim();
+}
+
 function extensionOf(name: string): string {
   return name.includes(".") ? (name.split(".").pop() ?? "").toLowerCase() : "";
 }
@@ -54,19 +58,18 @@ function baseName(name: string): string {
 }
 
 function isHeic(file: File): boolean {
-  const mime = file.type.toLowerCase().split(";")[0].trim();
-  return HEIC_TYPES.has(mime) || HEIC_EXTENSIONS.has(extensionOf(file.name));
+  return HEIC_TYPES.has(mimeOf(file)) || HEIC_EXTENSIONS.has(extensionOf(file.name));
 }
 
 /**
- * Graphics (screenshots, diagrams, text) compress better as lossless PNG, while
- * photographs should become JPEG. We keep PNG/WebP lossless sources as PNG and
- * push everything else to JPEG.
+ * Graphics (PNG screenshots, diagrams, text) stay lossless PNG; everything else
+ * becomes mozjpeg-encoded JPEG for a smaller prompt payload.
  */
 function inferFormat(file: File): ShrinkFormat {
-  const mime = file.type.toLowerCase().split(";")[0].trim();
+  const mime = mimeOf(file);
   const ext = extensionOf(file.name);
-  if (mime === "image/png" || ext === "png") return "png";
+  if (mime === "image/png" || ext === "png" || mime === "image/webp" || ext === "webp")
+    return "png";
   return "jpeg";
 }
 
@@ -99,6 +102,45 @@ function loadImage(blob: Blob): Promise<HTMLImageElement> {
   });
 }
 
+/** Canvas decode for formats without a jsquash decoder we want to ship (AVIF, HEIC). */
+function canvasToImageData(image: HTMLImageElement): ImageData {
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) throw new Error("This browser does not support image processing");
+  context.drawImage(image, 0, 0);
+  return context.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+/**
+ * Decode the source into ImageData using the codec matching its format. JPEG,
+ * PNG and WebP go through the WASM decoders; anything else (AVIF, HEIC after
+ * conversion) falls back to the browser image decoder.
+ */
+async function decodeToImageData(file: Blob): Promise<ImageData> {
+  const mime = mimeOf(file);
+  const named = file instanceof File ? file : null;
+  const ext = named ? extensionOf(named.name) : "";
+  const buffer = await file.arrayBuffer();
+
+  if (mime === "image/jpeg" || ext === "jpg" || ext === "jpeg") {
+    const { decode } = await import("@jsquash/jpeg");
+    return decode(buffer);
+  }
+  if (mime === "image/png" || ext === "png") {
+    const { decode } = await import("@jsquash/png");
+    return decode(buffer);
+  }
+  if (mime === "image/webp" || ext === "webp") {
+    const { decode } = await import("@jsquash/webp");
+    return decode(buffer);
+  }
+  // AVIF, HEIC (already converted to JPEG bytes above) or anything else.
+  const image = await loadImage(file);
+  return canvasToImageData(image);
+}
+
 function scaleToFit(width: number, height: number, maxDimension: number) {
   const longest = Math.max(width, height);
   if (longest <= maxDimension) return { width, height };
@@ -109,49 +151,51 @@ function scaleToFit(width: number, height: number, maxDimension: number) {
   };
 }
 
-function encode(canvas: HTMLCanvasElement, mimeType: string, quality: number): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("Image could not be encoded"))),
-      mimeType,
-      quality / 100,
-    );
-  });
+async function encodeImage(
+  data: ImageData,
+  format: ShrinkFormat,
+  quality: number,
+): Promise<ArrayBuffer> {
+  if (format === "png") {
+    const { encode } = await import("@jsquash/png");
+    return encode(data);
+  }
+  if (format === "webp") {
+    const { encode } = await import("@jsquash/webp");
+    return encode(data, { quality });
+  }
+  const { encode } = await import("@jsquash/jpeg");
+  return encode(data, { quality });
 }
 
 /**
- * Shrinks `file` to fit within `maxDimension` and re-encodes it. Throws if the
- * source cannot be decoded; callers should fall back to the original upload.
+ * Shrinks `file` to fit within `maxDimension` and re-encodes it with the jsquash
+ * WASM codecs. Throws if the source cannot be processed; callers may fall back.
  */
 export async function shrinkImage(file: File, options: ShrinkOptions = {}): Promise<ShrunkImage> {
   const maxDimension = options.maxDimension ?? DEFAULT_MAX_DIMENSION;
   const quality = options.quality ?? DEFAULT_QUALITY;
   const format = options.format ?? inferFormat(file);
 
+  // HEIC/HEIF must be converted to a browser-decodable format first.
   const source = isHeic(file) ? await decodeHeic(file) : file;
-  const image = await loadImage(source);
-  const { width, height } = scaleToFit(image.naturalWidth, image.naturalHeight, maxDimension);
 
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("This browser does not support image processing");
+  const decoded = await decodeToImageData(source);
+  const { width, height } = scaleToFit(decoded.width, decoded.height, maxDimension);
 
-  if (format === "jpeg") {
-    // JPEG has no alpha; paint an opaque background to avoid black transparent areas.
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, width, height);
-  }
-  context.imageSmoothingEnabled = true;
-  context.imageSmoothingQuality = "high";
-  context.drawImage(image, 0, 0, width, height);
+  const { default: resize } = await import("@jsquash/resize");
+  const resized = await resize(decoded, {
+    width,
+    height,
+    method: "lanczos3",
+    fitMethod: "stretch",
+  });
 
+  const encoded = await encodeImage(resized, format, quality);
   const mimeType = `image/${format}`;
-  const blob = await encode(canvas, mimeType, quality);
   const extension = format === "jpeg" ? "jpg" : format;
   return {
-    blob,
+    blob: new Blob([encoded], { type: mimeType }),
     mimeType,
     width,
     height,
