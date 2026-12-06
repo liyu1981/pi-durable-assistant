@@ -29,6 +29,7 @@ import {
   viewAtom,
 } from "../atoms";
 import { makeKeyFactory, newRequestId } from "../lib/format";
+import { shrinkImage } from "../lib/imageShrink";
 import { useToast } from "../lib/useToast";
 import { SwitchField } from "./ui";
 
@@ -76,8 +77,16 @@ const TEXT_EXTENSIONS = new Set([
   "srt",
   "vtt",
 ]);
-const IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
-const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "gif"]);
+const IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/avif",
+  "image/heic",
+  "image/heif",
+  "image/gif",
+]);
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "avif", "heic", "heif", "gif"]);
 const MAX_FILES = 5;
 const MAX_IMAGE = 5 * 1024 * 1024;
 const MAX_TEXT = 200 * 1024;
@@ -87,7 +96,17 @@ const ACCEPT = [
   "image/png",
   "image/jpeg",
   "image/webp",
+  "image/avif",
+  "image/heic",
+  "image/heif",
   "image/gif",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
+  ".avif",
+  ".heic",
+  ".heif",
   "text/*",
   ...Array.from(TEXT_EXTENSIONS, (ext) => `.${ext}`),
 ].join(",");
@@ -144,67 +163,27 @@ async function processFile(
         },
       };
     }
-    const objectUrl = URL.createObjectURL(file);
-    let image: HTMLImageElement;
+    // Shrink to the 1344 px LLM limit and re-encode before uploading. This also
+    // converts HEIC/HEIF sources, which browsers cannot decode directly.
+    let shrunk: Awaited<ReturnType<typeof shrinkImage>>;
     try {
-      image = new Image();
-      await new Promise<void>((resolve, reject) => {
-        image.onload = () => resolve();
-        image.onerror = () => reject(new Error(`Image "${name}" could not be loaded`));
-        image.src = objectUrl;
-      });
+      shrunk = await shrinkImage(file, { maxDimension: 1344, quality: 85 });
     } catch (error) {
-      URL.revokeObjectURL(objectUrl);
-      return { error: error instanceof Error ? error.message : "Image could not be loaded" };
-    }
-    const maxDimension = Math.max(image.naturalWidth, image.naturalHeight);
-    if (maxDimension > 2048 || file.size > 1.5 * 1024 * 1024) {
-      const scale = maxDimension > 2048 ? 2048 / maxDimension : 1;
-      const width = Math.round(image.naturalWidth * scale);
-      const height = Math.round(image.naturalHeight * scale);
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const context = canvas.getContext("2d");
-      if (!context) {
-        URL.revokeObjectURL(objectUrl);
-        return { error: "This browser does not support image compression" };
-      }
-      const surface = getComputedStyle(document.documentElement)
-        .getPropertyValue("--background")
-        .trim();
-      context.fillStyle = surface || "white";
-      context.fillRect(0, 0, width, height);
-      context.drawImage(image, 0, 0, width, height);
-      URL.revokeObjectURL(objectUrl);
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
-      const base64 = dataUrl.split(",")[1] ?? "";
-      const size = Math.round((base64.length * 3) / 4);
-      if (size > MAX_IMAGE) return { error: "Image is still over 5 MB after compression" };
       return {
-        attachment: {
-          kind: "image",
-          name: `${name.replace(/\.[^.]+$/, "")}.jpg`,
-          mimeType: "image/jpeg",
-          size,
-          data: base64,
-          previewUrl: dataUrl,
-        },
+        error: error instanceof Error ? error.message : `Image "${name}" could not be processed`,
       };
     }
-    if (file.size > MAX_IMAGE) {
-      URL.revokeObjectURL(objectUrl);
-      return { error: `Image "${name}" exceeds 5 MB` };
+    if (shrunk.blob.size > MAX_IMAGE) {
+      return { error: `Image "${name}" is still over 5 MB after resizing` };
     }
     return {
       attachment: {
         kind: "image",
-        name,
-        mimeType:
-          mime || (ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg"),
-        size: file.size,
-        data: toBase64(await file.arrayBuffer()),
-        previewUrl: objectUrl,
+        name: shrunk.name,
+        mimeType: shrunk.mimeType,
+        size: shrunk.blob.size,
+        data: toBase64(await shrunk.blob.arrayBuffer()),
+        previewUrl: URL.createObjectURL(shrunk.blob),
       },
     };
   }
