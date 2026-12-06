@@ -31,9 +31,20 @@ import { Markdown } from "./Markdown";
 import { EmptyState, LoadingState, toneVariant } from "./ui";
 
 /** Fetches an authenticated image through the API and renders it from an object URL. */
-function AttachmentImage({ url, name }: { url: string; name: string }) {
+function AttachmentImage({
+  url,
+  name,
+  size,
+  mimeType,
+}: {
+  url: string;
+  name: string;
+  size?: number;
+  mimeType?: string;
+}) {
   const [state, setState] = useState<{ src: string; href: string } | null>(null);
   const [failed, setFailed] = useState(false);
+  const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
   useEffect(() => {
     let active = true;
     let objectUrl: string | null = null;
@@ -66,15 +77,29 @@ function AttachmentImage({ url, name }: { url: string; name: string }) {
   if (!state) {
     return <div className="h-20 w-20 animate-pulse rounded-xl border border-border bg-muted" />;
   }
+  const format = mimeType?.replace("image/", "").toUpperCase() ?? "";
+  const resolution = dimensions ? `${dimensions.width}×${dimensions.height}` : "…";
   return (
-    <a href={state.href} target="_blank" rel="noopener noreferrer">
-      <img
-        src={state.src}
-        alt={name}
-        loading="lazy"
-        className="max-h-44 max-w-60 rounded-xl border border-border object-contain"
-      />
-    </a>
+    <figure className="flex flex-col items-end gap-1">
+      <a href={state.href} target="_blank" rel="noopener noreferrer">
+        <img
+          src={state.src}
+          alt={name}
+          loading="lazy"
+          className="max-h-44 max-w-60 rounded-xl border border-border object-contain"
+          onLoad={(event) =>
+            setDimensions({
+              width: event.currentTarget.naturalWidth,
+              height: event.currentTarget.naturalHeight,
+            })
+          }
+        />
+      </a>
+      <figcaption className="text-[11px] text-muted-foreground">
+        {resolution} · {formatFileSize(size)}
+        {format ? ` · ${format}` : ""}
+      </figcaption>
+    </figure>
   );
 }
 
@@ -339,7 +364,15 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
                   attachment.url ??
                   (currentId !== null ? imageUrl(currentId, entry.id, idx) : undefined);
                 if (attachment.kind === "image" && url) {
-                  return <AttachmentImage key={url} url={url} name={attachment.name} />;
+                  return (
+                    <AttachmentImage
+                      key={url}
+                      url={url}
+                      name={attachment.name}
+                      size={attachment.size}
+                      mimeType={attachment.mimeType}
+                    />
+                  );
                 }
                 return (
                   <Badge key={attachment.name} variant="outline" title={attachment.name}>
