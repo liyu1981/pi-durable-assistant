@@ -196,16 +196,14 @@ flowchart TB
 | Memory, skills, knowledge tools | `internal/personal`, `internal/knowledge` |
 | Dev faux provider | `cmd/faux-llm/main.go`, `scripts/dev.mjs` |
 
-## 6. Image handling decisions
+## 6. Image handling
 
-- **Target maximum dimension for LLM input:** 1344 px (square resize, aspect‑ratio preserved).
-- **Supported image formats:** JPEG (photographs, 85 % quality default), PNG (graphics/screenshots, lossless), WebP (alternative lossy), AVIF (future‑proof, smallest size), HEIC (converted to JPEG/PNG).
-- **Default output format:** JPEG for photographs, PNG for graphics.
-- **Quality presets** (configurable via Settings page):
-  - Small: 640 px wide, 70 % JPEG quality.
-  - Medium: 1024 px wide, 80 % JPEG quality.
-  - Large: 1344 px wide, 85 % JPEG quality (default).
-- **Format priority:** JPEG → WebP → HEIC (converted to JPEG/PNG) → AVIF → PNG (fallback).
-- **Resize toggle** in UI settings page; when disabled original file is uploaded.
-- **User‑overridable settings** stored in `localStorage` per‑session, with a “Reset to defaults” button.
-- **Large‑file handling:** Originals larger than the target dimension are down‑sampled to 1344 px (preserving aspect ratio) before compression; HEIC files are first converted to JPEG/PNG then resampled.
+Image attachments are shrunk in the browser before upload, using the `@jsquash/*` WASM codecs (the browser-ready fork of Squoosh). See `doc/IMAGE_SHRINK_PLAN.md` for the full plan.
+
+- **Pipeline** (`web/src/lib/imageShrink.ts`): HEIC/HEIF via `heic2any` → decode (`@jsquash/jpeg|png|webp`, or canvas for AVIF) → `@jsquash/resize` (lanczos3) → encode (`@jsquash/jpeg` for photos, `@jsquash/png` lossless for graphics, `@jsquash/webp` on request). Each codec is a dynamic import, so Vite code-splits it and emits the `.wasm` assets.
+- **Target maximum dimension:** 1344 px longest side (aspect ratio preserved), adjustable via presets.
+- **Supported input formats:** JPEG, PNG, WebP, AVIF, HEIC/HEIF (HEIC converted first). GIF passes through untouched under a size cap.
+- **Quality presets:** Small 640 px / q70, Medium 1024 px / q80, Large 1344 px / q85 (default).
+- **UI** (`web/src/components/ImageShrinkControl.tsx`, in the composer): a "Shrink images" switch and a preset selector. When off, the original file is uploaded (HEIC still converted). Settings persist in `localStorage` via `shrinkSettingsAtom` (key `pi.imageShrink`).
+- **Caption:** each user-message image shows the resolution, byte size and format actually sent to the model (`ChatThread.tsx`), because the stored image route serves exactly those bytes.
+- **Large files:** always down-sampled to the preset's longest side before compression.

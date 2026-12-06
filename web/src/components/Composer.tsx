@@ -24,13 +24,20 @@ import {
   llmProfilesAtom,
   type PendingAttachment,
   sendingAtom,
+  shrinkSettingsAtom,
   steerAtom,
   systemSettingsOpenAtom,
   viewAtom,
 } from "../atoms";
 import { makeKeyFactory, newRequestId } from "../lib/format";
-import { shrinkImage } from "../lib/imageShrink";
+import {
+  DEFAULT_SHRINK_SETTINGS,
+  SHRINK_PRESETS,
+  type ShrinkSettings,
+  shrinkImage,
+} from "../lib/imageShrink";
 import { useToast } from "../lib/useToast";
+import { ImageShrinkControl } from "./ImageShrinkControl";
 import { SwitchField } from "./ui";
 
 const TEXT_EXTENSIONS = new Set([
@@ -137,6 +144,7 @@ function toBase64(buffer: ArrayBuffer): string {
 
 async function processFile(
   file: File,
+  shrink: ShrinkSettings = DEFAULT_SHRINK_SETTINGS,
 ): Promise<{ attachment?: PendingAttachment; error?: string }> {
   const name = cleanName(file.name);
   const ext = extension(name);
@@ -163,11 +171,32 @@ async function processFile(
         },
       };
     }
-    // Shrink to the 1344 px LLM limit and re-encode before uploading. This also
-    // converts HEIC/HEIF sources, which browsers cannot decode directly.
+    // Shrink to the selected preset's LLM limit and re-encode before uploading.
+    // When shrinking is disabled we still pass HEIC/HEIF through shrinkImage so it
+    // is converted to a browser/LLM-readable format, but keep original dimensions.
+    const isHeicSource = /^image\/hei[cf]/.test(mime) || ["heic", "heif"].includes(ext);
+    if (!shrink.enabled && !isHeicSource) {
+      if (file.size > MAX_IMAGE) {
+        return { error: `Image "${name}" exceeds 5 MB; enable resizing to shrink it` };
+      }
+      return {
+        attachment: {
+          kind: "image",
+          name,
+          mimeType: mime || "image/jpeg",
+          size: file.size,
+          data: toBase64(await file.arrayBuffer()),
+          previewUrl: URL.createObjectURL(file),
+        },
+      };
+    }
+    const preset = SHRINK_PRESETS[shrink.preset] ?? SHRINK_PRESETS.large;
     let shrunk: Awaited<ReturnType<typeof shrinkImage>>;
     try {
-      shrunk = await shrinkImage(file, { maxDimension: 1344, quality: 85 });
+      shrunk = await shrinkImage(file, {
+        maxDimension: shrink.enabled ? preset.maxDimension : 8192,
+        quality: preset.quality,
+      });
     } catch (error) {
       return {
         error: error instanceof Error ? error.message : `Image "${name}" could not be processed`,
@@ -221,6 +250,7 @@ export function Composer({ onEnsureConversation, onSent }: ComposerProps) {
   const [activeProfileId, setActiveProfileId] = useAtom(activeLLMProfileIdAtom);
   const setSystemSettingsOpen = useSetAtom(systemSettingsOpenAtom);
   const [steer, setSteer] = useAtom(steerAtom);
+  const shrink = useAtomValue(shrinkSettingsAtom);
   const currentId = useAtomValue(currentConversationIdAtom);
   const view = useAtomValue(viewAtom);
   const busy = useAtomValue(busyAtom);
@@ -248,7 +278,7 @@ export function Composer({ onEnsureConversation, onSent }: ComposerProps) {
       for (const file of incoming) {
         if (count >= MAX_FILES) break;
         try {
-          const result = await processFile(file);
+          const result = await processFile(file, shrink);
           if (result.error) {
             toast(result.error, "warning");
             continue;
@@ -270,7 +300,7 @@ export function Composer({ onEnsureConversation, onSent }: ComposerProps) {
         }
       }
     },
-    [attachments, setAttachments, toast],
+    [attachments, setAttachments, toast, shrink],
   );
 
   useEffect(() => {
@@ -508,6 +538,7 @@ export function Composer({ onEnsureConversation, onSent }: ComposerProps) {
                 <HugeiconsIcon icon={PaperclipIcon} strokeWidth={2} />
                 Attach
               </Button>
+              <ImageShrinkControl />
               {busy ? (
                 <SwitchField label="Steer" checked={steer} onCheckedChange={setSteer} />
               ) : desktop ? (

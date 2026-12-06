@@ -9,6 +9,7 @@ import type {
   SseStatus,
   ViewPayload,
 } from "../api/types";
+import { DEFAULT_SHRINK_SETTINGS, type ShrinkSettings } from "../lib/imageShrink";
 
 export type ConversationFilter = "active" | "archived";
 
@@ -41,6 +42,12 @@ export const attachmentsAtom = atom<PendingAttachment[]>([]);
 export const draftAtom = atom("");
 export const sendingAtom = atom(false);
 export const steerAtom = atom(false);
+
+/** Image shrink settings (resize on/off + quality preset), persisted across reloads. */
+export const shrinkSettingsAtom = atomWithStorage<ShrinkSettings>(
+  "pi.imageShrink",
+  DEFAULT_SHRINK_SETTINGS,
+);
 
 /** Task-center data and UI state. */
 export const managementAtom = atom<Management | null>(null);

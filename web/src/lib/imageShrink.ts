@@ -12,6 +12,34 @@
 
 export type ShrinkFormat = "jpeg" | "png" | "webp";
 
+/** Named quality presets surfaced in the settings UI. */
+export type ShrinkPreset = "small" | "medium" | "large";
+
+/** Resolved dimensions and quality for each preset. */
+export const SHRINK_PRESETS: Record<
+  ShrinkPreset,
+  { label: string; maxDimension: number; quality: number }
+> = {
+  small: { label: "Small", maxDimension: 640, quality: 70 },
+  medium: { label: "Medium", maxDimension: 1024, quality: 80 },
+  large: { label: "Large", maxDimension: 1344, quality: 85 },
+};
+
+/** Default preset: the LLM input limit. */
+export const DEFAULT_PRESET: ShrinkPreset = "large";
+
+export interface ShrinkSettings {
+  /** Whether uploads are shrunk at all; when false the original file is sent. */
+  enabled: boolean;
+  /** Active quality preset. */
+  preset: ShrinkPreset;
+}
+
+export const DEFAULT_SHRINK_SETTINGS: ShrinkSettings = {
+  enabled: true,
+  preset: DEFAULT_PRESET,
+};
+
 export interface ShrinkOptions {
   /** Longest side of the output, in pixels. Defaults to 1344. */
   maxDimension?: number;
