@@ -1,6 +1,7 @@
 import {
   Alert02Icon,
   ArrowDown01Icon,
+  ArrowRight01Icon,
   ArrowUpRightIcon,
   Copy01Icon,
   GitForkIcon,
@@ -100,6 +101,43 @@ function AttachmentImage({
         {format ? ` · ${format}` : ""}
       </figcaption>
     </figure>
+  );
+}
+
+/** Collapsible, muted block that reveals the model's reasoning on demand. */
+function ThinkingBlock({ text, streaming = false }: { text: string; streaming?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const label = streaming ? "Thinking" : "Thought";
+  return (
+    <div className="rounded-xl border border-border/60 bg-muted/40">
+      <button
+        type="button"
+        onClick={() => setOpen((previous) => !previous)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+      >
+        <HugeiconsIcon
+          icon={open ? ArrowDown01Icon : ArrowRight01Icon}
+          strokeWidth={2}
+          className="size-3.5 shrink-0"
+        />
+        {streaming ? (
+          <HugeiconsIcon icon={SparklesIcon} strokeWidth={2} className="size-3.5 shrink-0" />
+        ) : null}
+        <span>{label}</span>
+        {streaming ? (
+          <span
+            className="ml-0.5 inline-block h-3 w-1 animate-pulse bg-muted-foreground/70"
+            aria-hidden="true"
+          />
+        ) : null}
+      </button>
+      {open ? (
+        <div className="whitespace-pre-wrap break-words px-3 pb-3 text-sm text-muted-foreground">
+          {text}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -413,6 +451,7 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
       const calls: ToolCallView[] = entry.toolCalls ?? [];
       return (
         <div key={entry.id} className="flex flex-col gap-3">
+          {entry.thinking?.trim() ? <ThinkingBlock text={entry.thinking} /> : null}
           {entry.text.trim() ? (
             <>
               <div>
@@ -543,7 +582,7 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
                     />
                   </div>
                 ) : live.thinking ? (
-                  <p className="text-sm text-muted-foreground">Thinking: {live.thinking}</p>
+                  <ThinkingBlock text={live.thinking} streaming />
                 ) : view?.live?.generation ? (
                   <p className="text-sm text-muted-foreground">
                     <HugeiconsIcon icon={SparklesIcon} strokeWidth={2} className="mr-1 inline" />

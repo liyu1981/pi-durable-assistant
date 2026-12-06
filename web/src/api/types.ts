@@ -30,6 +30,8 @@ export interface AssistantEntry {
   id: number;
   kind: "assistant";
   text: string;
+  /** Visible reasoning (ThinkingContent) when the model exposes it. */
+  thinking?: string;
   toolCalls?: ToolCallView[];
   error?: string;
   timestamp?: number;

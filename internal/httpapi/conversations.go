@@ -61,6 +61,7 @@ type EntryView struct {
 	ID          int64              `json:"id"`
 	Kind        string             `json:"kind"`
 	Text        string             `json:"text"`
+	Thinking    string             `json:"thinking,omitempty"`
 	Attachments []attachments.File `json:"attachments,omitempty"`
 	ToolCalls   []ToolCallView     `json:"toolCalls,omitempty"`
 	Error       string             `json:"error,omitempty"`
@@ -68,6 +69,34 @@ type EntryView struct {
 	Name        string             `json:"name,omitempty"`
 	IsError     bool               `json:"isError,omitempty"`
 	Timestamp   int64              `json:"timestamp,omitempty"`
+}
+
+// assistantEntryView maps a stored assistant message to the wire entry, preserving
+// visible reasoning (ThinkingContent) so the UI can show it in a collapsible block.
+func assistantEntryView(id int64, message ai.AssistantMessage) EntryView {
+	var text, thinking strings.Builder
+	calls := []ToolCallView{}
+	for _, part := range message.Content {
+		switch block := part.(type) {
+		case ai.TextContent:
+			text.WriteString(block.Text)
+		case ai.ThinkingContent:
+			// Skip redacted reasoning; otherwise keep the visible reasoning.
+			if !block.Redacted {
+				thinking.WriteString(block.Thinking)
+			}
+		case ai.ToolCall:
+			calls = append(calls, ToolCallView{ID: block.ID, Name: block.Name, Args: block.ArgumentsValue()})
+		}
+	}
+	item := EntryView{
+		ID: id, Kind: "assistant", Text: text.String(),
+		Thinking: strings.TrimSpace(thinking.String()), ToolCalls: calls, Timestamp: message.Timestamp,
+	}
+	if message.StopReason == ai.StopReasonError {
+		item.Error = friendlyModelError(message.ErrorMessage)
+	}
+	return item
 }
 
 type ViewPayload struct {
@@ -124,21 +153,7 @@ func simplifyView(ctx context.Context, server *Server, conversation harness.Conv
 			}
 			payload.Entries = append(payload.Entries, EntryView{ID: int64(entry.Id), Kind: "user", Text: text, Attachments: files})
 		case ai.AssistantMessage:
-			var sb strings.Builder
-			calls := []ToolCallView{}
-			for _, part := range typed.Content {
-				switch block := part.(type) {
-				case ai.TextContent:
-					sb.WriteString(block.Text)
-				case ai.ToolCall:
-					calls = append(calls, ToolCallView{ID: block.ID, Name: block.Name, Args: block.ArgumentsValue()})
-				}
-			}
-			item := EntryView{ID: int64(entry.Id), Kind: "assistant", Text: sb.String(), ToolCalls: calls, Timestamp: typed.Timestamp}
-			if typed.StopReason == ai.StopReasonError {
-				item.Error = friendlyModelError(typed.ErrorMessage)
-			}
-			payload.Entries = append(payload.Entries, item)
+			payload.Entries = append(payload.Entries, assistantEntryView(int64(entry.Id), typed))
 		case ai.ToolResultMessage:
 			var sb strings.Builder
 			for _, part := range typed.Content {
