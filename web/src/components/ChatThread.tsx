@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { fetchBlobUrl, imageUrl } from "../api/client";
+import { fetchBlobUrl, imageUrl, recordEntryMetrics } from "../api/client";
 import type { LiveToolSlot, ToolCallView, ToolEntry, ViewEntry, ViewPayload } from "../api/types";
 import { busyAtom, currentConversationIdAtom, draftAtom, sseStatusAtom, viewAtom } from "../atoms";
 import {
@@ -165,14 +165,17 @@ function useGenerationSpeed({
   liveText,
   liveThinking,
   lastAssistantId,
+  conversationId,
 }: {
   busy: boolean;
   liveText: string;
   liveThinking: string;
   lastAssistantId: number | null;
+  conversationId: number | null;
 }) {
   const runRef = useRef<{ startedAt: number; tokens: number; live: number } | null>(null);
-  const [finalSpeeds, setFinalSpeeds] = useState<Record<number, number>>({});
+  // Measured wall time per assistant entry id, also persisted server-side.
+  const [durations, setDurations] = useState<Record<number, number>>({});
   const [, force] = useState(0);
 
   const liveTokens = estimateTokens(liveText) + estimateTokens(liveThinking);
@@ -187,13 +190,17 @@ function useGenerationSpeed({
     const run = runRef.current;
     runRef.current = null;
     if (run && lastAssistantId !== null && run.tokens > 0) {
-      const seconds = (Date.now() - run.startedAt) / 1000;
-      if (seconds >= 0.3) {
-        const speed = run.tokens / seconds;
-        setFinalSpeeds((previous) => ({ ...previous, [lastAssistantId]: speed }));
+      const durationMs = Date.now() - run.startedAt;
+      if (durationMs >= 300) {
+        setDurations((previous) => ({ ...previous, [lastAssistantId]: durationMs }));
+        if (conversationId !== null) {
+          void recordEntryMetrics(conversationId, lastAssistantId, durationMs).catch(
+            () => undefined,
+          );
+        }
       }
     }
-  }, [busy, lastAssistantId]);
+  }, [busy, lastAssistantId, conversationId]);
 
   // Record the highest token count seen while streaming (effect, not render).
   useEffect(() => {
@@ -210,7 +217,7 @@ function useGenerationSpeed({
     if (seconds >= 0.3) liveSpeed = runRef.current.tokens / seconds;
   }
 
-  return { liveSpeed, finalSpeeds };
+  return { liveSpeed, durations };
 }
 
 /** Small gauge showing tokens per second. */
@@ -456,11 +463,12 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
     }
     return null;
   }, [entries]);
-  const { liveSpeed, finalSpeeds } = useGenerationSpeed({
+  const { liveSpeed, durations } = useGenerationSpeed({
     busy,
     liveText: live.text,
     liveThinking: live.thinking,
     lastAssistantId,
+    conversationId: currentId,
   });
   const renderedCalls = new Set<string>();
   const hiddenErrors = new Set<number>();
@@ -547,13 +555,13 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
         );
       }
       const calls: ToolCallView[] = entry.toolCalls ?? [];
-      // Measured live speed wins; otherwise the provider's billed tokens versus a
-      // known duration (durationMs, if ever supplied) gives a value.
+      // Exact speed = billed output tokens over the measured generation duration.
+      // Duration comes from the server (persisted) or, before a reload, this session.
+      const measuredDurationMs = entry.durationMs ?? durations[entry.id];
       const footerSpeed =
-        finalSpeeds[entry.id] ??
-        (entry.durationMs && entry.durationMs > 0 && entry.outputTokens
-          ? entry.outputTokens / (entry.durationMs / 1000)
-          : undefined);
+        entry.outputTokens && measuredDurationMs && measuredDurationMs >= 300
+          ? entry.outputTokens / (measuredDurationMs / 1000)
+          : undefined;
       return (
         <div key={entry.id} className="flex flex-col gap-3">
           {entry.thinking?.trim() ? <ThinkingBlock text={entry.thinking} /> : null}

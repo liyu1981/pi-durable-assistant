@@ -145,6 +145,17 @@ export function imageUrl(conversationId: number, entryId: number, index: number)
   return `/api/conversations/${conversationId}/images/${entryId}/${index}`;
 }
 
+/** Record a client-measured generation duration so token speed survives reloads. */
+export function recordEntryMetrics(
+  conversationId: number,
+  entryId: number,
+  durationMs: number,
+): Promise<{ entryId: number; durationMs: number }> {
+  return post(`/api/conversations/${conversationId}/metrics/${entryId}`, {
+    durationMs: Math.round(durationMs),
+  });
+}
+
 export function exportUrl(conversationId: number): string {
   return `/api/conversations/${conversationId}/export.md`;
 }

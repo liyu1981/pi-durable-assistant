@@ -110,6 +110,12 @@ type ParentDoc struct {
 	Children map[string]int64 `json:"children"`
 }
 
+// EntryMetricsDoc records client-measured generation timing per assistant entry, so
+// token speed survives reloads. The map key is the entry ID as a decimal string.
+type EntryMetricsDoc struct {
+	DurationMs map[string]int64 `json:"durationMs"`
+}
+
 func singleton[T any](kind string, scope durable.DocumentScope, history durable.DocumentHistory, fork durable.DocumentFork, initial func() T) durable.DocToken[T] {
 	return durable.DefineDoc(durable.DocDefinition[T]{
 		CommonDocDefinition: durable.CommonDocDefinition[T]{
@@ -144,5 +150,8 @@ var (
 	})
 	Parents = singleton("app.v3.parents", durable.ScopeSession, "", "", func() ParentDoc {
 		return ParentDoc{Children: map[string]int64{}}
+	})
+	EntryMetrics = singleton("app.v3.entryMetrics", durable.ScopeConversation, durable.HistoryLatest, durable.ForkInitial, func() EntryMetricsDoc {
+		return EntryMetricsDoc{DurationMs: map[string]int64{}}
 	})
 )

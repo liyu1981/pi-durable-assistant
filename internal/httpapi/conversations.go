@@ -145,6 +145,11 @@ func simplifyView(ctx context.Context, server *Server, conversation harness.Conv
 		Notes: map[string]any{"todos": []any{}, "memos": []any{}}, Tasks: []map[string]any{},
 		Reminders: []docs.ReminderItem{}, Subagents: []docs.DelegationItem{},
 	}
+	// Client-measured generation durations, so token speed survives reloads.
+	durations := map[string]int64{}
+	if metrics, err := runtimeSnapshotConversation[docs.EntryMetricsDoc](ctx, server, docs.EntryMetrics, conversation.Id()); err == nil && metrics != nil {
+		durations = metrics.DurationMs
+	}
 	for _, entry := range view.Entries {
 		if len(entry.Model) == 0 {
 			continue
@@ -160,7 +165,11 @@ func simplifyView(ctx context.Context, server *Server, conversation harness.Conv
 			}
 			payload.Entries = append(payload.Entries, EntryView{ID: int64(entry.Id), Kind: "user", Text: text, Attachments: files})
 		case ai.AssistantMessage:
-			payload.Entries = append(payload.Entries, assistantEntryView(int64(entry.Id), typed))
+			item := assistantEntryView(int64(entry.Id), typed)
+			if ms, ok := durations[strconv.FormatInt(int64(entry.Id), 10)]; ok {
+				item.DurationMs = ms
+			}
+			payload.Entries = append(payload.Entries, item)
 		case ai.ToolResultMessage:
 			var sb strings.Builder
 			for _, part := range typed.Content {
@@ -714,6 +723,56 @@ func (s *Server) image(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("cache-control", "private, max-age=31536000, immutable")
 	w.Header().Set("x-content-type-options", "nosniff")
 	w.Write(data)
+}
+
+// recordMetrics stores a client-measured generation duration for one assistant entry.
+// It is called once a turn finishes, so token speed can be shown after a reload.
+func (s *Server) recordMetrics(w http.ResponseWriter, r *http.Request) {
+	conversation, err := s.getConversation(r, r.PathValue("id"))
+	if err != nil {
+		handleError(w, err)
+		return
+	}
+	entryID, err := strconv.ParseInt(r.PathValue("entry"), 10, 64)
+	if err != nil || entryID <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid entry id")
+		return
+	}
+	body, err := readBody(r, 4096)
+	if err != nil {
+		handleError(w, err)
+		return
+	}
+	duration := int64(jsonInt(body["durationMs"]))
+	if duration <= 0 {
+		writeError(w, http.StatusBadRequest, "durationMs must be positive")
+		return
+	}
+	// Clamp absurd values (e.g. a sleeping tab) to one hour.
+	if duration > 3_600_000 {
+		duration = 3_600_000
+	}
+	key := strconv.FormatInt(entryID, 10)
+	_, err = conversation.Commit(r.Context(), func(tx durable.Tx) (any, error) {
+		draft, err := durable.TxDoc(tx, docs.EntryMetrics, conversation.Id())
+		if err != nil {
+			return nil, err
+		}
+		doc, err := decodeDoc[docs.EntryMetricsDoc](draft)
+		if err != nil {
+			return nil, err
+		}
+		if doc.DurationMs == nil {
+			doc.DurationMs = map[string]int64{}
+		}
+		doc.DurationMs[key] = duration
+		return nil, setJSON(draft, "durationMs", doc.DurationMs)
+	})
+	if err != nil {
+		handleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entryId": entryID, "durationMs": duration})
 }
 
 func (s *Server) exportMarkdown(w http.ResponseWriter, r *http.Request) {

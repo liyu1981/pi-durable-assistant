@@ -709,3 +709,26 @@ func (v *viewSnapshot) findImageAttachment(t *testing.T) (int64, map[string]any)
 	t.Fatalf("no image attachment in view: %+v", v.entries)
 	return 0, nil
 }
+
+func TestRecordEntryMetrics(t *testing.T) {
+	client := newTestServer(t)
+	id := client.createConversation()
+
+	status, body := client.do("POST", fmt.Sprintf("/api/conversations/%d/metrics/42", id), map[string]any{"durationMs": 1500})
+	if status != http.StatusOK {
+		t.Fatalf("record metrics: %d %v", status, body)
+	}
+	if body["durationMs"].(float64) != 1500 {
+		t.Fatalf("echoed duration = %v", body["durationMs"])
+	}
+	// A second, larger value overwrites the first (latest wins).
+	status, _ = client.do("POST", fmt.Sprintf("/api/conversations/%d/metrics/42", id), map[string]any{"durationMs": 2000})
+	if status != http.StatusOK {
+		t.Fatalf("overwrite metrics: %d", status)
+	}
+	// Non-positive durations are rejected.
+	status, _ = client.do("POST", fmt.Sprintf("/api/conversations/%d/metrics/43", id), map[string]any{"durationMs": 0})
+	if status != http.StatusBadRequest {
+		t.Fatalf("zero duration must be rejected: %d", status)
+	}
+}

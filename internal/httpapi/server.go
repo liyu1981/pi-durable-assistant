@@ -66,6 +66,7 @@ func NewServer(rt *runtime.Runtime, assets fs.FS) (*Server, error) {
 	mux.HandleFunc("POST /api/conversations/{id}/fork", server.fork)
 	mux.HandleFunc("POST /api/conversations/{id}/abort", server.abort)
 	mux.HandleFunc("GET /api/conversations/{id}/images/{entry}/{index}", server.image)
+	mux.HandleFunc("POST /api/conversations/{id}/metrics/{entry}", server.recordMetrics)
 	mux.HandleFunc("GET /api/conversations/{id}/management", server.management)
 	mux.HandleFunc("GET /api/conversations/{id}/export.md", server.exportMarkdown)
 	mux.HandleFunc("POST /api/conversations/{id}/schedules", server.createSchedule)
