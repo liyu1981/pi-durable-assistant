@@ -62,6 +62,25 @@ export function get<T>(path: string): Promise<T> {
   return request<T>(path);
 }
 
+/**
+ * Fetch a binary resource through the same authenticated path as JSON requests and
+ * return an object URL. Browsers do not reliably replay cached Basic Auth for
+ * `<img>` subresource loads, so image attachments must be fetched here instead.
+ * The caller owns the returned URL and should call `URL.revokeObjectURL` when done.
+ */
+export async function fetchBlobUrl(path: string): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(path);
+  } catch (error) {
+    throw new ApiError(0, error instanceof Error ? error.message : "Network request failed");
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, `HTTP ${response.status}`);
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
 export function post<T>(path: string, body?: unknown): Promise<T> {
   return request<T>(path, {
     method: "POST",

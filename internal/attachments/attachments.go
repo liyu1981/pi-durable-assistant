@@ -182,7 +182,8 @@ func SplitUserContent(content any) (string, []File) {
 		for _, part := range value {
 			if _, ok := part.(ai.ImageContent); ok {
 				if len(files) > 0 && files[len(files)-1].Kind == "image" && files[len(files)-1].Index == nil {
-					files[len(files)-1].Index = &imageIndex
+					index := imageIndex
+					files[len(files)-1].Index = &index
 				}
 				imageIndex++
 				continue

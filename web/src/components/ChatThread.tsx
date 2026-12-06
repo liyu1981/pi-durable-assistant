@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { imageUrl } from "../api/client";
+import { fetchBlobUrl, imageUrl } from "../api/client";
 import type { LiveToolSlot, ToolCallView, ToolEntry, ViewEntry, ViewPayload } from "../api/types";
 import { busyAtom, currentConversationIdAtom, draftAtom, sseStatusAtom, viewAtom } from "../atoms";
 import {
@@ -29,6 +29,54 @@ import {
 } from "../lib/format";
 import { Markdown } from "./Markdown";
 import { EmptyState, LoadingState, toneVariant } from "./ui";
+
+/** Fetches an authenticated image through the API and renders it from an object URL. */
+function AttachmentImage({ url, name }: { url: string; name: string }) {
+  const [state, setState] = useState<{ src: string; href: string } | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    fetchBlobUrl(url)
+      .then((src) => {
+        if (!active) {
+          URL.revokeObjectURL(src);
+          return;
+        }
+        objectUrl = src;
+        setState({ src, href: src });
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [url]);
+
+  if (failed) {
+    return (
+      <Badge variant="outline" title={name}>
+        <HugeiconsIcon icon={Message01Icon} strokeWidth={2} />
+        {name}
+      </Badge>
+    );
+  }
+  if (!state) {
+    return <div className="h-20 w-20 animate-pulse rounded-xl border border-border bg-muted" />;
+  }
+  return (
+    <a href={state.href} target="_blank" rel="noopener noreferrer">
+      <img
+        src={state.src}
+        alt={name}
+        loading="lazy"
+        className="max-h-44 max-w-60 rounded-xl border border-border object-contain"
+      />
+    </a>
+  );
+}
 
 interface ChatThreadProps {
   onFork: (entryId: number) => void;
@@ -291,16 +339,7 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
                   attachment.url ??
                   (currentId !== null ? imageUrl(currentId, entry.id, idx) : undefined);
                 if (attachment.kind === "image" && url) {
-                  return (
-                    <a key={url} href={url} target="_blank" rel="noopener noreferrer">
-                      <img
-                        src={url}
-                        alt={attachment.name}
-                        loading="lazy"
-                        className="max-h-44 max-w-60 rounded-xl border border-border object-contain"
-                      />
-                    </a>
-                  );
+                  return <AttachmentImage key={url} url={url} name={attachment.name} />;
                 }
                 return (
                   <Badge key={attachment.name} variant="outline" title={attachment.name}>

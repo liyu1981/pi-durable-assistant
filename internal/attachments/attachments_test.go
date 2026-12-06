@@ -51,3 +51,32 @@ func TestBuildAndSplitUserContent(t *testing.T) {
 		t.Fatalf("roundtrip failed: %q %+v", text, files)
 	}
 }
+
+func TestSplitUserContentImageIndexes(t *testing.T) {
+	content := BuildUserContent("look", []File{
+		{Kind: "image", Name: "a.png", MimeType: "image/png", Size: 3, Data: "YQ=="},
+		{Kind: "text", Name: "b.txt", MimeType: "text/plain", Size: 2, Text: "hi"},
+		{Kind: "image", Name: "c.png", MimeType: "image/png", Size: 3, Data: "Yg=="},
+	})
+	_, files := SplitUserContent(content)
+	if len(files) != 3 {
+		t.Fatalf("expected three files, got %d", len(files))
+	}
+	if files[0].Kind != "image" || files[0].Index == nil || *files[0].Index != 0 {
+		t.Fatalf("first image index = %+v", files[0])
+	}
+	if files[1].Kind != "text" || files[1].Index != nil {
+		t.Fatalf("text file must have no index: %+v", files[1])
+	}
+	if files[2].Kind != "image" || files[2].Index == nil || *files[2].Index != 1 {
+		t.Fatalf("second image index = %+v", files[2])
+	}
+	// ImageAt must resolve the same indexes SplitUserContent reports.
+	want := map[int]string{0: "YQ==", 1: "Yg=="}
+	for index, data := range want {
+		got := ImageAt(content, index)
+		if got == nil || got.Data != data {
+			t.Fatalf("ImageAt(%d) = %+v, want data %q", index, got, data)
+		}
+	}
+}

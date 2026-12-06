@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/liyu1981/pi-durable-assistant/internal/artifacts"
 	"github.com/liyu1981/pi-durable-assistant/internal/config"
@@ -591,4 +593,119 @@ func TestKnowledgeRawRouteServesBytes(t *testing.T) {
 	if !strings.Contains(string(payload), "<svg") {
 		t.Fatalf("unexpected raw bytes: %q", payload)
 	}
+}
+
+func TestConversationImageRoundTrip(t *testing.T) {
+	client := newTestServer(t)
+	id := client.createConversation()
+
+	// A 1x1 PNG so the decoded bytes round-trip through the image route.
+	const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+	status, body := client.do("POST", fmt.Sprintf("/api/conversations/%d/messages", id), map[string]any{
+		"text": "What do you see in the picture",
+		"attachments": []map[string]any{
+			{"kind": "image", "name": "pixel.png", "mimeType": "image/png", "size": 1, "data": pixel},
+		},
+	})
+	if status != http.StatusAccepted {
+		t.Fatalf("post image message: %d %v", status, body)
+	}
+
+	// The view must expose the image attachment with a usable index and URL.
+	watch := client.watchView(id)
+	entry, attachment := watch.findImageAttachment(t)
+	if attachment["index"] == nil {
+		t.Fatalf("image attachment missing index: %v", attachment)
+	}
+	imageURL, _ := attachment["url"].(string)
+	if imageURL == "" {
+		t.Fatalf("image attachment missing url: %v", attachment)
+	}
+
+	// Fetching the image route returns the exact bytes with the image content type.
+	request, err := http.NewRequest("GET", client.base+imageURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.SetBasicAuth("demo", "secret")
+	response, err := client.client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("image route: %d", response.StatusCode)
+	}
+	if got := response.Header.Get("content-type"); got != "image/png" {
+		t.Fatalf("image content-type = %q", got)
+	}
+	raw, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := base64.StdEncoding.DecodeString(pixel)
+	if !bytes.Equal(raw, want) {
+		t.Fatalf("image bytes differ: got %d want %d", len(raw), len(want))
+	}
+	_ = entry
+}
+
+// watchView subscribes to the conversation SSE stream long enough to read the first view.
+func (c *testClient) watchView(id int64) *viewSnapshot {
+	c.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/api/conversations/%d/events", c.base, id), nil)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	request.SetBasicAuth("demo", "secret")
+	response, err := c.client.Do(request)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer response.Body.Close()
+	reader := bufio.NewReader(response.Body)
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			c.t.Fatalf("read view event: %v", err)
+		}
+		if !strings.HasPrefix(line, "data: ") {
+			continue
+		}
+		var payload struct {
+			Entries []struct {
+				ID          int64            `json:"id"`
+				Kind        string           `json:"kind"`
+				Attachments []map[string]any `json:"attachments"`
+			} `json:"entries"`
+		}
+		if err := json.Unmarshal([]byte(strings.TrimSpace(strings.TrimPrefix(line, "data: "))), &payload); err != nil {
+			c.t.Fatalf("decode view: %v", err)
+		}
+		return &viewSnapshot{t: c.t, entries: payload.Entries}
+	}
+}
+
+type viewSnapshot struct {
+	t       *testing.T
+	entries []struct {
+		ID          int64            `json:"id"`
+		Kind        string           `json:"kind"`
+		Attachments []map[string]any `json:"attachments"`
+	}
+}
+
+func (v *viewSnapshot) findImageAttachment(t *testing.T) (int64, map[string]any) {
+	t.Helper()
+	for _, entry := range v.entries {
+		for _, attachment := range entry.Attachments {
+			if attachment["kind"] == "image" {
+				return entry.ID, attachment
+			}
+		}
+	}
+	t.Fatalf("no image attachment in view: %+v", v.entries)
+	return 0, nil
 }
