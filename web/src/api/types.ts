@@ -32,6 +32,10 @@ export interface AssistantEntry {
   text: string;
   /** Visible reasoning (ThinkingContent) when the model exposes it. */
   thinking?: string;
+  /** Billed output tokens reported by the provider, used to derive generation speed. */
+  outputTokens?: number;
+  /** Generation wall time in ms when known (client-measured). */
+  durationMs?: number;
   toolCalls?: ToolCallView[];
   error?: string;
   timestamp?: number;

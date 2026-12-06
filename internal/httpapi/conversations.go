@@ -69,6 +69,12 @@ type EntryView struct {
 	Name        string             `json:"name,omitempty"`
 	IsError     bool               `json:"isError,omitempty"`
 	Timestamp   int64              `json:"timestamp,omitempty"`
+	// OutputTokens is the model's billed output tokens for this assistant message, so
+	// the client can derive a generation speed. Zero when the provider reported none.
+	OutputTokens int `json:"outputTokens,omitempty"`
+	// DurationMs is the generation wall time when it is known. The stored assistant
+	// message does not carry it, so it is left zero here; the client measures it live.
+	DurationMs int64 `json:"durationMs,omitempty"`
 }
 
 // assistantEntryView maps a stored assistant message to the wire entry, preserving
@@ -92,6 +98,7 @@ func assistantEntryView(id int64, message ai.AssistantMessage) EntryView {
 	item := EntryView{
 		ID: id, Kind: "assistant", Text: text.String(),
 		Thinking: strings.TrimSpace(thinking.String()), ToolCalls: calls, Timestamp: message.Timestamp,
+		OutputTokens: message.Usage.Output,
 	}
 	if message.StopReason == ai.StopReasonError {
 		item.Error = friendlyModelError(message.ErrorMessage)
@@ -176,6 +183,9 @@ func simplifyView(ctx context.Context, server *Server, conversation harness.Conv
 		}
 	}
 	payload.Busy = len(payload.Live) > 0
+	if usage, ok := view.Docs.Get("pi.usage"); ok && usage != nil {
+		payload.Usage = aggregateModelUsage(usage)
+	}
 	if inbox, ok := view.Docs.Get("pi.inbox"); ok && inbox != nil {
 		if value, exists := inbox.Get("items"); exists {
 			if items, ok := value.([]any); ok {
@@ -240,11 +250,42 @@ func simplifyView(ctx context.Context, server *Server, conversation harness.Conv
 	return payload, nil
 }
 
+// aggregateModelUsage flattens the pi.usage ledger's per-model buckets into totals
+// for the UI: {input, output, total} of billed tokens across all models.
+func aggregateModelUsage(usage durable.JsonObject) map[string]any {
+	var input, output int
+	if models, ok := usage.Value("models").(durable.JsonObject); ok && models != nil {
+		for _, name := range models.Keys() {
+			bucket, ok := models.Value(name).(durable.JsonObject)
+			if !ok || bucket == nil {
+				continue
+			}
+			input += jsonInt(bucket.Value("input"))
+			output += jsonInt(bucket.Value("output"))
+		}
+	}
+	return map[string]any{"input": input, "output": output, "total": input + output}
+}
+
 func nullIfEmpty(value string) any {
 	if value == "" {
 		return nil
 	}
 	return value
+}
+
+// jsonInt reads an integer from a decoded JSON value that may be float64 (standard
+// decoding) or a whole-number type from a document snapshot.
+func jsonInt(value any) int {
+	switch number := value.(type) {
+	case float64:
+		return int(number)
+	case int:
+		return number
+	case int64:
+		return int(number)
+	}
+	return 0
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {

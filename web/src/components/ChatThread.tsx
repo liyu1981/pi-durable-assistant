@@ -12,7 +12,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useAtomValue, useSetAtom } from "jotai/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -147,6 +147,82 @@ function ThinkingBlock({ text, streaming = false }: { text: string; streaming?: 
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Rough token estimate from character count (≈4 chars/token) for live speed. */
+function estimateTokens(text: string): number {
+  return Math.max(0, Math.ceil(text.length / 4));
+}
+
+/**
+ * Tracks generation speed (tokens/second) for the live stream and remembers the
+ * final value per assistant entry so finished messages can show it. The stored
+ * `outputTokens` from the backend seeds the count once a message settles.
+ */
+function useGenerationSpeed({
+  busy,
+  liveText,
+  liveThinking,
+  lastAssistantId,
+}: {
+  busy: boolean;
+  liveText: string;
+  liveThinking: string;
+  lastAssistantId: number | null;
+}) {
+  const runRef = useRef<{ startedAt: number; tokens: number; live: number } | null>(null);
+  const [finalSpeeds, setFinalSpeeds] = useState<Record<number, number>>({});
+  const [, force] = useState(0);
+
+  const liveTokens = estimateTokens(liveText) + estimateTokens(liveThinking);
+
+  // Start/stop a measurement window with the busy state and drive a 200ms repaint.
+  useEffect(() => {
+    if (busy) {
+      runRef.current = { startedAt: Date.now(), tokens: 0, live: 0 };
+      const timer = window.setInterval(() => force((value) => value + 1), 200);
+      return () => window.clearInterval(timer);
+    }
+    const run = runRef.current;
+    runRef.current = null;
+    if (run && lastAssistantId !== null && run.tokens > 0) {
+      const seconds = (Date.now() - run.startedAt) / 1000;
+      if (seconds >= 0.3) {
+        const speed = run.tokens / seconds;
+        setFinalSpeeds((previous) => ({ ...previous, [lastAssistantId]: speed }));
+      }
+    }
+  }, [busy, lastAssistantId]);
+
+  // Record the highest token count seen while streaming (effect, not render).
+  useEffect(() => {
+    if (!busy || !runRef.current) return;
+    if (liveTokens > runRef.current.live) {
+      runRef.current.live = liveTokens;
+      runRef.current.tokens = liveTokens;
+    }
+  }, [busy, liveTokens]);
+
+  let liveSpeed: number | null = null;
+  if (busy && runRef.current && runRef.current.tokens > 0) {
+    const seconds = (Date.now() - runRef.current.startedAt) / 1000;
+    if (seconds >= 0.3) liveSpeed = runRef.current.tokens / seconds;
+  }
+
+  return { liveSpeed, finalSpeeds };
+}
+
+/** Small gauge showing tokens per second. */
+function SpeedBadge({ tokensPerSecond }: { tokensPerSecond: number }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1 tabular-nums"
+      title={`${tokensPerSecond.toFixed(1)} tokens/second`}
+    >
+      <HugeiconsIcon icon={SparklesIcon} strokeWidth={2} className="size-3" />
+      {tokensPerSecond.toFixed(1)} tok/s
+    </span>
   );
 }
 
@@ -373,6 +449,19 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
   for (const slot of live.runningTools) {
     if (slot.callId !== undefined) liveTools.set(String(slot.callId), slot);
   }
+  const lastAssistantId = useMemo(() => {
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      const entry = entries[i];
+      if (entry.kind === "assistant" && !entry.error) return entry.id;
+    }
+    return null;
+  }, [entries]);
+  const { liveSpeed, finalSpeeds } = useGenerationSpeed({
+    busy,
+    liveText: live.text,
+    liveThinking: live.thinking,
+    lastAssistantId,
+  });
   const renderedCalls = new Set<string>();
   const hiddenErrors = new Set<number>();
   for (let i = 1; i < entries.length; i += 1) {
@@ -458,6 +547,13 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
         );
       }
       const calls: ToolCallView[] = entry.toolCalls ?? [];
+      // Measured live speed wins; otherwise the provider's billed tokens versus a
+      // known duration (durationMs, if ever supplied) gives a value.
+      const footerSpeed =
+        finalSpeeds[entry.id] ??
+        (entry.durationMs && entry.durationMs > 0 && entry.outputTokens
+          ? entry.outputTokens / (entry.durationMs / 1000)
+          : undefined);
       return (
         <div key={entry.id} className="flex flex-col gap-3">
           {entry.thinking?.trim() ? <ThinkingBlock text={entry.thinking} /> : null}
@@ -466,7 +562,9 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
               <div>
                 <Markdown text={entry.text} />
               </div>
-              <div className="flex items-center gap-1 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                {footerSpeed !== undefined ? <SpeedBadge tokensPerSecond={footerSpeed} /> : null}
+                {entry.timestamp ? <span>{formatTime(entry.timestamp)}</span> : null}
                 <Button
                   variant="ghost"
                   size="icon-xs"
@@ -486,14 +584,6 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
                     className={copiedId === entry.id ? "text-emerald-600" : ""}
                   />
                 </Button>
-                {entry.prevEntryTimestamp !== undefined && entry.prevEntryTimestamp > 0 ? (
-                  <span>
-                    {entry.timestamp ? formatTime(entry.timestamp) : ""}
-                    {entry.tokensPerSecond !== undefined && ` @ ${entry.tokensPerSecond} tok/s`}
-                  </span>
-                ) : (
-                  <span>{entry.timestamp ? formatTime(entry.timestamp) : ""}</span>
-                )}
               </div>
             </>
           ) : null}
@@ -581,6 +671,11 @@ export function ChatThread({ onFork, onSelectConversation }: ChatThreadProps) {
                 <Badge variant="secondary" className="w-fit gap-1">
                   <HugeiconsIcon icon={Loading03Icon} strokeWidth={2} className="animate-spin" />
                   Streaming
+                  {liveSpeed !== null ? (
+                    <span className="tabular-nums text-muted-foreground">
+                      · {liveSpeed.toFixed(1)} tok/s
+                    </span>
+                  ) : null}
                 </Badge>
                 {live.thinking ? <ThinkingBlock text={live.thinking} streaming /> : null}
                 {live.text ? (
