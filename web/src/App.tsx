@@ -51,6 +51,7 @@ import {
 import { ArtifactFocusDialog, MermaidLightbox } from "./components/ArtifactViewer";
 import { ChatThread } from "./components/ChatThread";
 import { Composer } from "./components/Composer";
+import { ConversationTitle } from "./components/ConversationTitle";
 import { Drawer, MANAGEMENT_TABS, ManagementTabs } from "./components/Drawer";
 import { ImageLightbox } from "./components/ImageLightbox";
 import { Sidebar } from "./components/Sidebar";
@@ -92,6 +93,17 @@ export function App() {
   }, [rightCollapsed]);
   const setCurrentId = useSetAtom(currentConversationIdAtom);
   const setConversations = useSetAtom(conversationsAtom);
+  const conversations = useAtomValue(conversationsAtom);
+  const activeConversation = conversations.find((item) => item.id === currentId) ?? null;
+
+  const renameConversation = useCallback(
+    (id: number, next: string) => {
+      setConversations((items) =>
+        items.map((entry) => (entry.id === id ? { ...entry, title: next } : entry)),
+      );
+    },
+    [setConversations],
+  );
 
   // Mirror the routed conversation id into the atom shared with chat panels.
   useEffect(() => {
@@ -269,6 +281,19 @@ export function App() {
   return (
     <div className="flex h-dvh flex-col bg-muted text-foreground">
       <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-white app-header-shadow px-4">
+        {activeConversation ? (
+          // Desktop: the open conversation's title sits centered in the header.
+          <div className="pointer-events-none absolute left-1/2 top-1/2 hidden max-w-[45vw] -translate-x-1/2 -translate-y-1/2 md:block">
+            <div className="pointer-events-auto">
+              <ConversationTitle
+                id={activeConversation.id}
+                title={activeConversation.title}
+                label={activeConversation.title || "Untitled conversation"}
+                onRenamed={(next) => renameConversation(activeConversation.id, next)}
+              />
+            </div>
+          </div>
+        ) : null}
         <div className="flex items-center gap-3">
           <Button
             variant="ghost"
@@ -337,6 +362,20 @@ export function App() {
           </Button>
         </nav>
       </header>
+
+      {activeConversation ? (
+        // Mobile: the title lives in its own always-visible line under the header.
+        <div className="flex shrink-0 items-center border-b border-border bg-white px-4 py-1.5 md:hidden">
+          <ConversationTitle
+            id={activeConversation.id}
+            title={activeConversation.title}
+            label={activeConversation.title || "Untitled conversation"}
+            compact
+            center
+            onRenamed={(next) => renameConversation(activeConversation.id, next)}
+          />
+        </div>
+      ) : null}
 
       {sseStatus === "reconnecting" ? (
         <Alert className="shrink-0 rounded-none border-x-0 border-t-0 py-2">

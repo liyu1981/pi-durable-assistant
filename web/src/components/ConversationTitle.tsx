@@ -17,6 +17,7 @@ export function ConversationTitle({
   title,
   label = title,
   compact = false,
+  center = false,
   onSelect,
   onRenamed,
 }: {
@@ -27,6 +28,8 @@ export function ConversationTitle({
   label?: string;
   /** Render at list-card size instead of the large page heading. */
   compact?: boolean;
+  /** Center the title text instead of left-aligning it (compact mode). */
+  center?: boolean;
   /** Clicking the title text (not the rename pencil) selects the conversation. */
   onSelect?: () => void;
   onRenamed: (title: string) => void;
@@ -116,11 +119,9 @@ export function ConversationTitle({
       {compact ? (
         <button
           type="button"
-          className={
-            onSelect
-              ? "min-w-0 flex-1 cursor-pointer truncate text-left text-sm font-medium hover:underline"
-              : "min-w-0 flex-1 truncate text-left text-sm font-medium"
-          }
+          className={`min-w-0 flex-1 truncate text-sm font-medium ${
+            center ? "text-center" : "text-left"
+          } ${onSelect ? "cursor-pointer hover:underline" : ""}`}
           title={label}
           onClick={onSelect}
         >
