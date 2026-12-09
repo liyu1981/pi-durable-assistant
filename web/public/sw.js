@@ -1,11 +1,11 @@
-const CACHE = "pi-durable-assistant-v1";
+const CACHE = "pi-durable-assistant-v2";
 const SHELL = [
-  "./",
-  "./index.html",
-  "./manifest.webmanifest",
-  "./assets/logo-64.png",
-  "./assets/logo-192.png",
-  "./assets/logo-512.png",
+  "/",
+  "/index.html",
+  "/manifest.webmanifest",
+  "/assets/logo-64.png",
+  "/assets/logo-192.png",
+  "/assets/logo-512.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -49,10 +49,10 @@ self.addEventListener("fetch", (event) => {
       fetch(request)
         .then((response) => {
           const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put("./index.html", copy));
+          caches.open(CACHE).then((cache) => cache.put("/index.html", copy));
           return response;
         })
-        .catch(() => caches.match("./index.html")),
+        .catch(() => caches.match("/index.html")),
     );
     return;
   }

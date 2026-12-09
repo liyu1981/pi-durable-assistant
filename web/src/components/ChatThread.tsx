@@ -20,7 +20,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { fetchBlobUrl, imageUrl, recordEntryMetrics } from "../api/client";
 import type { LiveToolSlot, ToolCallView, ToolEntry, ViewEntry, ViewPayload } from "../api/types";
-import { busyAtom, currentConversationIdAtom, draftAtom, sseStatusAtom, viewAtom } from "../atoms";
+import {
+  busyAtom,
+  currentConversationIdAtom,
+  draftAtom,
+  imageLightboxAtom,
+  sseStatusAtom,
+  viewAtom,
+} from "../atoms";
 import {
   extractLiveInfo,
   formatFileSize,
@@ -43,29 +50,33 @@ function AttachmentImage({
   size?: number;
   mimeType?: string;
 }) {
-  const [state, setState] = useState<{ src: string; href: string } | null>(null);
+  const [bytes, setBytes] = useState<Blob | null>(null);
   const [failed, setFailed] = useState(false);
   const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
+  const setImageLightbox = useSetAtom(imageLightboxAtom);
   useEffect(() => {
     let active = true;
-    let objectUrl: string | null = null;
     fetchBlobUrl(url)
-      .then((src) => {
-        if (!active) {
-          URL.revokeObjectURL(src);
-          return;
-        }
-        objectUrl = src;
-        setState({ src, href: src });
+      .then(async (src) => {
+        const blob = await (await fetch(src)).blob();
+        URL.revokeObjectURL(src);
+        if (active) setBytes(blob);
       })
       .catch(() => {
         if (active) setFailed(true);
       });
     return () => {
       active = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [url]);
+  // A dedicated object URL per render, so the lightbox keeps its own copy that
+  // outlives this figure (e.g. when the entry scrolls out of the virtualised list).
+  const src = useMemo(() => (bytes ? URL.createObjectURL(bytes) : null), [bytes]);
+  useEffect(() => {
+    return () => {
+      if (src) URL.revokeObjectURL(src);
+    };
+  }, [src]);
 
   if (failed) {
     return (
@@ -75,16 +86,22 @@ function AttachmentImage({
       </Badge>
     );
   }
-  if (!state) {
+  if (!src) {
     return <div className="h-20 w-20 animate-pulse rounded-xl border border-border bg-muted" />;
   }
   const format = mimeType?.replace("image/", "").toUpperCase() ?? "";
   const resolution = dimensions ? `${dimensions.width}×${dimensions.height}` : "…";
   return (
     <figure className="flex flex-col items-end gap-1">
-      <a href={state.href} target="_blank" rel="noopener noreferrer">
+      <button
+        type="button"
+        className="cursor-zoom-in rounded-xl"
+        aria-label={`Preview ${name}`}
+        title="Click to preview"
+        onClick={() => setImageLightbox({ url: src, name })}
+      >
         <img
-          src={state.src}
+          src={src}
           alt={name}
           loading="lazy"
           className="max-h-44 max-w-60 rounded-xl border border-border object-contain"
@@ -95,7 +112,7 @@ function AttachmentImage({
             })
           }
         />
-      </a>
+      </button>
       <figcaption className="text-[11px] text-muted-foreground">
         {resolution} · {formatFileSize(size)}
         {format ? ` · ${format}` : ""}

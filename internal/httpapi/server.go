@@ -262,6 +262,8 @@ func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "file not found")
 			return
 		}
+		// Serve the SPA shell as HTML; the original path has no usable extension.
+		name = "index.html"
 	}
 	contentType := contentTypeFor(name)
 	w.Header().Set("content-type", contentType)

@@ -8,7 +8,9 @@ export default defineConfig({
   resolve: {
     alias: { "@": new URL("./src", import.meta.url).pathname },
   },
-  base: "./",
+  // Absolute base: deep links like /c/<id> must not resolve assets relative
+  // to the current route.
+  base: "/",
   build: {
     outDir: "dist",
   },

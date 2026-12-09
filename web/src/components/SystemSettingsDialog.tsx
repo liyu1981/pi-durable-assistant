@@ -17,7 +17,7 @@ function AboutPanel() {
   return (
     <div className="mx-auto flex max-w-xl flex-col items-center gap-5 py-4 text-center text-sm">
       <img
-        src="./assets/logo-512.png"
+        src="/assets/logo-512.png"
         alt="Pi Durable Assistant"
         className="w-72 max-w-full rounded-3xl border border-border object-cover shadow-sm md:w-80"
       />

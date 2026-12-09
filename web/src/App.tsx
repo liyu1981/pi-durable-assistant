@@ -40,6 +40,7 @@ import {
   conversationsAtom,
   currentConversationIdAtom,
   drawerAtom,
+  imageLightboxAtom,
   leftPanelCollapsedAtom,
   pendingRemoveAtom,
   rightPanelCollapsedAtom,
@@ -100,6 +101,7 @@ export function App() {
     setCurrentId(currentId);
   }, [currentId, setCurrentId]);
   const setView = useSetAtom(viewAtom);
+  const setImageLightbox = useSetAtom(imageLightboxAtom);
   const setServerInfo = useSetAtom(serverInfoAtom);
   const setSseStatus = useSetAtom(sseStatusAtom);
   const setFilter = useSetAtom(conversationFilterAtom);
@@ -208,6 +210,9 @@ export function App() {
   }, [onIndexRoute, currentId, setConversations, navigate, refreshInfo, toast]);
 
   useEffect(() => {
+    // Conversation images are blob URLs owned by the thread; close any open
+    // lightbox before those figures unmount on conversation change.
+    setImageLightbox(null);
     if (currentId === null) {
       setSseStatus("closed");
       setView(null);
@@ -230,7 +235,7 @@ export function App() {
       subscription.close();
       setView(null);
     };
-  }, [currentId, setView, setSseStatus, refreshConversations, refreshInfo]);
+  }, [currentId, setView, setSseStatus, setImageLightbox, refreshConversations, refreshInfo]);
 
   useEffect(() => {
     const timer = setInterval(() => void refreshConversations(), 10_000);
@@ -285,7 +290,7 @@ export function App() {
             <HugeiconsIcon icon={Menu01Icon} strokeWidth={2} />
           </Button>
           <img
-            src="./assets/logo-64.png"
+            src="/assets/logo-64.png"
             alt=""
             aria-hidden="true"
             className="size-9 rounded-xl border border-border object-cover"
