@@ -9,7 +9,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useAtom } from "jotai/react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -165,61 +165,76 @@ export function Sidebar({ onSelect, onCreated, onCleared }: SidebarProps) {
                   size="sm"
                   className={`gap-2 py-3 ${isCurrent ? "ring-1 ring-primary" : ""}`}
                 >
-                  <CardContent className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 flex-1 items-center gap-1">
-                        {item.forkOf ? (
-                          <Badge variant="secondary" className="shrink-0">
-                            Fork
-                          </Badge>
-                        ) : null}
-                        <ConversationTitle
-                          id={item.id}
-                          title={item.title}
-                          label={item.title || "Untitled conversation"}
-                          compact
-                          onSelect={() => onSelect(item.id)}
-                          onRenamed={(next) =>
-                            setConversations((items) =>
-                              items.map((entry) =>
-                                entry.id === item.id ? { ...entry, title: next } : entry,
-                              ),
-                            )
-                          }
-                        />
-                      </div>
-                      <span
-                        className="shrink-0 text-xs text-muted-foreground"
-                        title={formatTime(stamp)}
-                      >
-                        {formatListTime(stamp)}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        disabled={busyId !== null}
-                        onClick={() =>
-                          void shelf(item.id, filter === "archived" ? "restore" : "archive")
+                  <CardContent className="flex flex-col gap-1.5">
+                    <div className="flex min-w-0 items-center gap-1">
+                      {item.forkOf ? (
+                        <Badge variant="secondary" className="shrink-0">
+                          Fork
+                        </Badge>
+                      ) : null}
+                      <ConversationTitle
+                        id={item.id}
+                        title={item.title}
+                        label={item.title || "Untitled conversation"}
+                        compact
+                        onSelect={() => onSelect(item.id)}
+                        onRenamed={(next) =>
+                          setConversations((items) =>
+                            items.map((entry) =>
+                              entry.id === item.id ? { ...entry, title: next } : entry,
+                            ),
+                          )
                         }
-                      >
-                        <HugeiconsIcon
-                          icon={filter === "archived" ? ArchiveRestoreIcon : ArchiveIcon}
-                          strokeWidth={2}
-                        />
-                        {filter === "archived" ? "Restore" : "Archive"}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        className="text-destructive"
-                        disabled={busyId !== null}
-                        onClick={() => setPendingRemove(item.id)}
-                      >
-                        <HugeiconsIcon icon={TrashIcon} strokeWidth={2} />
-                        Remove
-                      </Button>
+                      />
+                    </div>
+                    <span className="text-xs text-muted-foreground" title={formatTime(stamp)}>
+                      {formatListTime(stamp)}
+                    </span>
+                    <div className="flex items-center justify-end gap-1">
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              disabled={busyId !== null}
+                              aria-label={
+                                filter === "archived"
+                                  ? "Restore conversation"
+                                  : "Archive conversation"
+                              }
+                              onClick={() =>
+                                void shelf(item.id, filter === "archived" ? "restore" : "archive")
+                              }
+                            />
+                          }
+                        >
+                          <HugeiconsIcon
+                            icon={filter === "archived" ? ArchiveRestoreIcon : ArchiveIcon}
+                            strokeWidth={2}
+                          />
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {filter === "archived" ? "Restore" : "Archive"}
+                        </TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              className="text-destructive"
+                              disabled={busyId !== null}
+                              aria-label="Remove conversation"
+                              onClick={() => setPendingRemove(item.id)}
+                            />
+                          }
+                        >
+                          <HugeiconsIcon icon={TrashIcon} strokeWidth={2} />
+                        </TooltipTrigger>
+                        <TooltipContent>Remove</TooltipContent>
+                      </Tooltip>
                       <Tooltip>
                         <TooltipTrigger
                           render={
@@ -227,15 +242,13 @@ export function Sidebar({ onSelect, onCreated, onCleared }: SidebarProps) {
                               href={exportUrl(item.id)}
                               download
                               aria-label={`Export ${item.title || "conversation"}`}
-                              title="Download this conversation as Markdown"
-                              className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                              className={buttonVariants({ variant: "ghost", size: "icon-xs" })}
                             />
                           }
                         >
-                          <HugeiconsIcon icon={DownloadIcon} strokeWidth={2} className="size-3.5" />
-                          Export
+                          <HugeiconsIcon icon={DownloadIcon} strokeWidth={2} />
                         </TooltipTrigger>
-                        <TooltipContent>Download this conversation as Markdown</TooltipContent>
+                        <TooltipContent>Export as Markdown</TooltipContent>
                       </Tooltip>
                     </div>
                   </CardContent>
