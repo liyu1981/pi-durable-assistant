@@ -25,12 +25,14 @@ import { ConfirmDialog, EmptyState } from "./ui";
 interface SidebarProps {
   onSelect: (id: number) => void;
   onCreated: (id: number) => void;
+  /** Called when the open conversation is removed, so the ?c= param can clear. */
+  onCleared: () => void;
 }
 
-export function Sidebar({ onSelect, onCreated }: SidebarProps) {
+export function Sidebar({ onSelect, onCreated, onCleared }: SidebarProps) {
   const [conversations, setConversations] = useAtom(conversationsAtom);
   const [filter, setFilter] = useAtom(conversationFilterAtom);
-  const [currentId, setCurrentId] = useAtom(currentConversationIdAtom);
+  const [currentId] = useAtom(currentConversationIdAtom);
   const [pendingRemove, setPendingRemove] = useAtom(pendingRemoveAtom);
   const [, setView] = useAtom(viewAtom);
   const [, setServerInfo] = useAtom(serverInfoAtom);
@@ -70,8 +72,8 @@ export function Sidebar({ onSelect, onCreated }: SidebarProps) {
       await post(`/api/conversations/${id}/${action}`);
       setPendingRemove(null);
       if (action === "remove" && currentId === id) {
-        setCurrentId(null);
         setView(null);
+        onCleared();
       }
       if (action === "restore" && currentId === id) setFilter("active");
       await refresh();

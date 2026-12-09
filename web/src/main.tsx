@@ -1,8 +1,9 @@
+import { RouterProvider } from "@tanstack/react-router";
 import { Provider } from "jotai/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { App } from "./App";
+import { router } from "./router";
 import "./styles/tokens.css";
 
 const container = document.getElementById("root");
@@ -12,7 +13,7 @@ createRoot(container).render(
   <StrictMode>
     <Provider>
       <TooltipProvider>
-        <App />
+        <RouterProvider router={router} />
       </TooltipProvider>
     </Provider>
   </StrictMode>,

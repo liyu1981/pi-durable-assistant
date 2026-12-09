@@ -17,6 +17,7 @@ import {
   Wifi01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom } from "jotai/react";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -57,6 +58,7 @@ import { Sidebar } from "./components/Sidebar";
 import { SystemSettingsDialog } from "./components/SystemSettingsDialog";
 import { ToastContainer } from "./components/ToastContainer";
 import { useToast } from "./lib/useToast";
+import { router } from "./router";
 
 const PANEL_ICON: Record<DrawerPanel, typeof SettingsIcon> = {
   status: ActivityIcon,
@@ -69,13 +71,11 @@ const PANEL_ICON: Record<DrawerPanel, typeof SettingsIcon> = {
   system: SettingsIcon,
 };
 
-function hashConversationId(): number | null {
-  const raw = window.location.hash.replace(/^#/, "").trim();
-  return /^\d+$/.test(raw) ? Number(raw) : null;
-}
-
 export function App() {
-  const currentId = useAtomValue(currentConversationIdAtom);
+  // The ?c= search param is the source of truth for the open conversation.
+  const { c: urlConversationId } = useSearch({ from: "/" });
+  const currentId = urlConversationId ?? null;
+  const navigate = useNavigate();
   const [leftCollapsed, setLeftCollapsed] = useAtom(leftPanelCollapsedAtom);
   const [rightCollapsed, setRightCollapsed] = useAtom(rightPanelCollapsedAtom);
   // Delay the icon swap until the panel and trigger have finished moving together.
@@ -91,6 +91,11 @@ export function App() {
   }, [rightCollapsed]);
   const setCurrentId = useSetAtom(currentConversationIdAtom);
   const setConversations = useSetAtom(conversationsAtom);
+
+  // Mirror the routed conversation id into the atom shared with chat panels.
+  useEffect(() => {
+    setCurrentId(currentId);
+  }, [currentId, setCurrentId]);
   const setView = useSetAtom(viewAtom);
   const setServerInfo = useSetAtom(serverInfoAtom);
   const setSseStatus = useSetAtom(sseStatusAtom);
@@ -134,13 +139,12 @@ export function App() {
   const select = useCallback(
     (id: number) => {
       if (id === currentId) return;
-      setCurrentId(id);
       setView(null);
       setPendingRemove(null);
       setMobileNav(false);
-      window.location.hash = String(id);
+      void navigate({ to: "/", search: (previous) => ({ ...previous, c: id }) });
     },
-    [currentId, setCurrentId, setView, setPendingRemove],
+    [currentId, navigate, setView, setPendingRemove],
   );
 
   const createConversation = useCallback(async (): Promise<number | null> => {
@@ -149,9 +153,8 @@ export function App() {
       setFilter("active");
       setPendingRemove(null);
       setMobileNav(false);
-      setCurrentId(created.id);
       setView(null);
-      window.location.hash = String(created.id);
+      void navigate({ to: "/", search: (previous) => ({ ...previous, c: created.id }) });
       await refreshConversations();
       return created.id;
     } catch (error) {
@@ -161,7 +164,7 @@ export function App() {
       );
       return null;
     }
-  }, [setFilter, setPendingRemove, setCurrentId, setView, refreshConversations, toast]);
+  }, [setFilter, setPendingRemove, navigate, setView, refreshConversations, toast]);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,8 +173,9 @@ export function App() {
         const list = await get<Conversation[]>("/api/conversations");
         if (cancelled) return;
         setConversations(list);
-        const hashId = hashConversationId();
-        let chosen = hashId ?? list.find((item) => !item.archivedAt)?.id ?? null;
+        // Read the deep-linked conversation from the router's current location.
+        const urlId = router.state.location.search.c;
+        let chosen = urlId ?? list.find((item) => !item.archivedAt)?.id ?? null;
         if (chosen === null && list.length === 0) {
           const created = await post<{ id: number }>("/api/conversations", {});
           if (cancelled) return;
@@ -179,8 +183,11 @@ export function App() {
           setConversations(await get<Conversation[]>("/api/conversations"));
         }
         if (chosen !== null) {
-          setCurrentId(chosen);
-          window.location.hash = String(chosen);
+          void navigate({
+            to: "/",
+            search: (previous) => ({ ...previous, c: chosen }),
+            replace: true,
+          });
         }
       } catch (error) {
         toast(
@@ -194,7 +201,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [setConversations, setCurrentId, refreshInfo, toast]);
+  }, [setConversations, navigate, refreshInfo, toast]);
 
   useEffect(() => {
     if (currentId === null) {
@@ -223,19 +230,17 @@ export function App() {
 
   useEffect(() => {
     const timer = setInterval(() => void refreshConversations(), 10_000);
-    const onHashChange = () => {
-      const id = hashConversationId();
-      if (id !== null && id !== currentId) {
-        setCurrentId(id);
-        setView(null);
-      }
-    };
-    window.addEventListener("hashchange", onHashChange);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("hashchange", onHashChange);
-    };
-  }, [currentId, refreshConversations, setCurrentId, setView]);
+    return () => clearInterval(timer);
+  }, [refreshConversations]);
+
+  /** Drops ?c= so no conversation is open (e.g. after removing the current one). */
+  const clearSelection = useCallback(() => {
+    void navigate({
+      to: "/",
+      search: () => ({ c: undefined }),
+      replace: true,
+    });
+  }, [navigate]);
 
   const fork = async (entryId: number) => {
     if (currentId === null) return;
@@ -362,7 +367,7 @@ export function App() {
           ].join(" ")}
         >
           <div className="relative h-full w-full">
-            <Sidebar onSelect={select} onCreated={(id) => select(id)} />
+            <Sidebar onSelect={select} onCreated={(id) => select(id)} onCleared={clearSelection} />
           </div>
         </aside>
 

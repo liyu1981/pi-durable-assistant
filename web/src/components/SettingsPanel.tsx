@@ -1,7 +1,7 @@
 import { CheckmarkCircle02Icon, PlusSignIcon, SettingsIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSetAtom } from "jotai/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -11,7 +11,6 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-  ComboboxSeparator,
 } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,7 +21,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  activateLLMProfile,
   createLLMProfile,
   deleteLLMProfile,
   fetchLLMModels,
@@ -34,6 +35,9 @@ import type { LLMSettingsInput } from "../api/types";
 import { activeLLMProfileIdAtom, llmProfilesAtom, serverInfoAtom } from "../atoms";
 import { useToast } from "../lib/useToast";
 import { Field, LoadingState, StatusMessage } from "./ui";
+
+/** Sentinel tab value for the unsaved "new profile" draft. */
+const NEW_TAB_VALUE = "__new__";
 
 const APIS = [
   { value: "openai-completions", label: "OpenAI completions" },
@@ -122,28 +126,36 @@ export function SettingsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [models, setModels] = useState<string[]>([]);
-  const [busy, setBusy] = useState<"test" | "save" | "models" | null>(null);
+  const [busy, setBusy] = useState<"test" | "save" | "activate" | "models" | null>(null);
+  const selectedProfile = profiles.find((item) => item.id === selectedId) ?? null;
+  const tabValue = selectedId === null ? NEW_TAB_VALUE : String(selectedId);
 
   const syncProfiles = useCallback(
-    async (data: Awaited<ReturnType<typeof getLLMProfiles>>) => {
+    async (data: Awaited<ReturnType<typeof getLLMProfiles>>, preferredId?: number | null) => {
       setLocalProfiles(data.profiles);
       setProfiles(data.profiles);
       setActiveId(data.activeId);
-      const selected = data.profiles.find((item) => item.id === data.activeId) ?? data.profiles[0];
+      const preferred =
+        preferredId != null ? data.profiles.find((item) => item.id === preferredId) : undefined;
+      const selected =
+        preferred ?? data.profiles.find((item) => item.id === data.activeId) ?? data.profiles[0];
       setSelectedId(selected?.id ?? null);
       setForm(selected ? toForm(selected) : null);
     },
     [setActiveId, setProfiles],
   );
 
-  const refresh = useCallback(async () => {
-    try {
-      await syncProfiles(await getLLMProfiles());
-      setError(null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    }
-  }, [syncProfiles]);
+  const refresh = useCallback(
+    async (preferredId?: number | null) => {
+      try {
+        await syncProfiles(await getLLMProfiles(), preferredId);
+        setError(null);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+      }
+    },
+    [syncProfiles],
+  );
 
   useEffect(() => {
     void refresh();
@@ -181,15 +193,57 @@ export function SettingsPanel() {
     setError(null);
   };
 
-  const onNameInput = (value: string) => {
-    const match = profiles.find((item) => item.name === value);
-    if (match) {
-      selectProfile(String(match.id));
+  // Guards against Enter and blur firing the rename twice in a row.
+  const renamingRef = useRef(false);
+
+  /** Commits a renamed profile immediately (Enter or blur in the name input). */
+  const commitName = async () => {
+    if (selectedId === null || !form || renamingRef.current) return;
+    const name = form.name.trim();
+    if (!name || name === selectedProfile?.name) return;
+    const value = input();
+    const invalid = value ? validate({ ...form, name }) : "Settings are still loading.";
+    if (invalid || !value) {
+      setError(invalid);
       return;
     }
-    if (selectedId !== null) setSelectedId(null);
-    setForm((previous) => (previous ? { ...previous, name: value } : previous));
+    renamingRef.current = true;
+    setError(null);
     setNotice(null);
+    try {
+      await updateLLMProfile(selectedId, { name, ...value });
+      await refresh(selectedId);
+      toast(`${name} renamed.`, "success");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      renamingRef.current = false;
+    }
+  };
+
+  const activate = async () => {
+    if (selectedId === null) return;
+    setError(null);
+    setNotice(null);
+    setBusy("activate");
+    try {
+      const result = await activateLLMProfile(selectedId);
+      setLocalProfiles((current) =>
+        current.map((profile) => ({ ...profile, active: profile.id === result.profile.id })),
+      );
+      setProfiles((current) =>
+        current.map((profile) => ({ ...profile, active: profile.id === result.profile.id })),
+      );
+      setActiveId(result.profile.id);
+      setServerInfo((current) =>
+        current ? { ...current, model: result.profile.model, api: result.profile.api } : current,
+      );
+      toast(`${result.profile.name} is now active.`, "success");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(null);
+    }
   };
 
   const update = useCallback((key: keyof FormState, value: string) => {
@@ -279,16 +333,13 @@ export function SettingsPanel() {
     try {
       if (selectedId === null) {
         const result = await createLLMProfile({ name: (form as FormState).name, ...value });
-        await refresh();
-        setSelectedId(result.profile.id);
-        setForm(toForm(result.profile));
+        await refresh(result.profile.id);
         toast(`${result.profile.name} created.`, "success");
       } else {
         const result = await updateLLMProfile(selectedId, {
           name: (form as FormState).name,
           ...value,
         });
-        setForm((previous) => (previous ? { ...previous, apiKey: "" } : previous));
         if (result.profile.active) {
           setServerInfo((current) =>
             current
@@ -296,7 +347,8 @@ export function SettingsPanel() {
               : current,
           );
         }
-        await refresh();
+        await refresh(selectedId);
+        setForm((previous) => (previous ? { ...previous, apiKey: "" } : previous));
         toast(`${result.profile.name} saved.`, "success");
       }
     } catch (cause) {
@@ -308,10 +360,11 @@ export function SettingsPanel() {
 
   const remove = async () => {
     if (selectedId === null) return;
+    const removedId = selectedId;
     setError(null);
     setBusy("save");
     try {
-      await deleteLLMProfile(selectedId);
+      await deleteLLMProfile(removedId);
       await refresh();
       toast("Profile removed.", "success");
     } catch (cause) {
@@ -329,13 +382,13 @@ export function SettingsPanel() {
           Model providers
         </CardTitle>
         <CardDescription className="flex items-center gap-2">
-          {selectedId !== null && profiles.find((item) => item.id === selectedId)?.active ? (
+          {selectedProfile?.active ? (
             <>
               <HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} />
-              {form?.name || "This profile"} is used in the chat.
+              {selectedProfile.name} is used in the chat.
             </>
           ) : (
-            "Switch the active profile from the composer."
+            "Pick a profile tab, then use Activate to switch the chat to it."
           )}
         </CardDescription>
       </CardHeader>
@@ -347,164 +400,182 @@ export function SettingsPanel() {
             <LoadingState label="Loading model settings" />
           )
         ) : (
-          <>
-            <Field label="Profile">
-              <Combobox
-                items={[
-                  ...profiles.map((profile) => ({
-                    value: String(profile.id),
-                    label: profile.name,
-                  })),
-                  { value: "__new__", label: "New profile" },
-                ]}
-                value={selectedId === null ? "__new__" : String(selectedId)}
-                onValueChange={(value) => {
-                  if (value === "__new__") startNewProfile();
-                  else if (value) selectProfile(value);
-                }}
-                inputValue={form.name}
-                onInputValueChange={onNameInput}
+          <Tabs
+            value={tabValue}
+            onValueChange={(value) => {
+              if (value === NEW_TAB_VALUE) startNewProfile();
+              else if (value != null) selectProfile(String(value));
+            }}
+            className="gap-3"
+          >
+            <TabsList className="h-auto! w-full! flex-wrap! items-center justify-start! rounded-2xl! p-1">
+              {profiles.map((profile) => (
+                <TabsTrigger key={profile.id} value={String(profile.id)}>
+                  {profile.name}
+                  {profile.active ? (
+                    <HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} />
+                  ) : null}
+                </TabsTrigger>
+              ))}
+              <TabsTrigger
+                value={NEW_TAB_VALUE}
+                aria-label="New profile"
+                title="New profile"
+                className="px-2"
               >
-                <ComboboxInput
-                  className="w-full"
-                  placeholder="Choose or type a profile name"
-                  spellCheck={false}
-                />
-                <ComboboxContent>
-                  <ComboboxList>
-                    {profiles.map((profile) => (
-                      <ComboboxItem key={profile.id} value={String(profile.id)}>
-                        {profile.name}
-                        {profile.active ? " (active)" : ""}
-                      </ComboboxItem>
-                    ))}
-                    <ComboboxSeparator />
-                    <ComboboxItem value="__new__">
-                      <HugeiconsIcon icon={PlusSignIcon} strokeWidth={2} />
-                      New profile
-                    </ComboboxItem>
-                  </ComboboxList>
-                </ComboboxContent>
-              </Combobox>
-              {selectedId !== null ? (
-                <p className="text-xs text-muted-foreground">Profile ID: {selectedId}</p>
-              ) : null}
-            </Field>
-            <div className="grid gap-2">
-              <Label>Protocol</Label>
-              <Select value={form.api} onValueChange={(value) => value && update("api", value)}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {APIS.map((api) => (
-                    <SelectItem key={api.value} value={api.value}>
-                      {api.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <Field label="Base URL">
-              <Input
-                value={form.baseURL}
-                placeholder="https://api.openai.com/v1"
-                onChange={(event) => update("baseURL", event.target.value)}
-                spellCheck={false}
-              />
-            </Field>
-            {endpointPreview(form.api, form.baseURL) ? (
-              <p className="-mt-1 break-all font-mono text-xs text-muted-foreground">
-                Chat requests go to {endpointPreview(form.api, form.baseURL)}
-              </p>
-            ) : null}
-            <Field label="API key (optional)">
-              <Input
-                type="password"
-                value={form.apiKey}
-                placeholder="Leave blank to keep the stored key"
-                autoComplete="off"
-                onChange={(event) => update("apiKey", event.target.value)}
-              />
-            </Field>
-            <Field label="Model">
-              <div className="flex flex-col gap-2">
-                <Combobox
-                  items={models}
-                  value={form.model}
-                  onValueChange={(value) => value && update("model", value)}
-                  inputValue={form.model}
-                  onInputValueChange={(value) => update("model", value)}
-                >
-                  <ComboboxInput
-                    className="w-full"
-                    placeholder="Type a model or choose from the list"
+                <HugeiconsIcon icon={PlusSignIcon} strokeWidth={2} />
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value={tabValue}>
+              <div className="flex flex-col gap-4">
+                <Field label="Profile name">
+                  <Input
+                    value={form.name}
+                    placeholder="My profile"
+                    spellCheck={false}
+                    onChange={(event) => update("name", event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        void commitName();
+                      }
+                    }}
+                    onBlur={() => void commitName()}
+                  />
+                  {selectedId !== null ? (
+                    <p className="text-xs text-muted-foreground">Profile ID: {selectedId}</p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      New profile — save it to add it as a tab.
+                    </p>
+                  )}
+                </Field>
+                <div className="grid gap-2">
+                  <Label>Protocol</Label>
+                  <Select value={form.api} onValueChange={(value) => value && update("api", value)}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {APIS.map((api) => (
+                        <SelectItem key={api.value} value={api.value}>
+                          {api.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Field label="Base URL">
+                  <Input
+                    value={form.baseURL}
+                    placeholder="https://api.openai.com/v1"
+                    onChange={(event) => update("baseURL", event.target.value)}
                     spellCheck={false}
                   />
-                  <ComboboxContent>
-                    <ComboboxList>
-                      {models.map((model) => (
-                        <ComboboxItem key={model} value={model}>
-                          {model}
-                        </ComboboxItem>
-                      ))}
-                      <ComboboxEmpty>No models match your search.</ComboboxEmpty>
-                    </ComboboxList>
-                  </ComboboxContent>
-                </Combobox>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="self-start"
-                  onClick={() => void fetchModels()}
-                  disabled={busy !== null}
-                >
-                  {busy === "models" ? "Fetching..." : "Fetch models"}
-                </Button>
+                </Field>
+                {endpointPreview(form.api, form.baseURL) ? (
+                  <p className="-mt-1 break-all font-mono text-xs text-muted-foreground">
+                    Chat requests go to {endpointPreview(form.api, form.baseURL)}
+                  </p>
+                ) : null}
+                <Field label="API key (optional)">
+                  <Input
+                    type="password"
+                    value={form.apiKey}
+                    placeholder="Leave blank to keep the stored key"
+                    autoComplete="off"
+                    onChange={(event) => update("apiKey", event.target.value)}
+                  />
+                </Field>
+                <Field label="Model">
+                  <div className="flex flex-col gap-2">
+                    <Combobox
+                      items={models}
+                      value={form.model}
+                      onValueChange={(value) => value && update("model", value)}
+                      inputValue={form.model}
+                      onInputValueChange={(value) => update("model", value)}
+                    >
+                      <ComboboxInput
+                        className="w-full"
+                        placeholder="Type a model or choose from the list"
+                        spellCheck={false}
+                      />
+                      <ComboboxContent>
+                        <ComboboxList>
+                          {models.map((model) => (
+                            <ComboboxItem key={model} value={model}>
+                              {model}
+                            </ComboboxItem>
+                          ))}
+                          <ComboboxEmpty>No models match your search.</ComboboxEmpty>
+                        </ComboboxList>
+                      </ComboboxContent>
+                    </Combobox>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="self-start"
+                      onClick={() => void fetchModels()}
+                      disabled={busy !== null}
+                    >
+                      {busy === "models" ? "Fetching..." : "Fetch models"}
+                    </Button>
+                  </div>
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Context window">
+                    <Input
+                      type="number"
+                      min={1000}
+                      step={1000}
+                      value={form.contextWindow}
+                      onChange={(event) => update("contextWindow", event.target.value)}
+                    />
+                  </Field>
+                  <Field label="Max tokens">
+                    <Input
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={form.maxTokens}
+                      onChange={(event) => update("maxTokens", event.target.value)}
+                    />
+                  </Field>
+                </div>
+                <StatusMessage>{error}</StatusMessage>
+                {notice ? (
+                  <p className="flex items-center gap-2 text-sm text-foreground">
+                    <HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} />
+                    {notice}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={() => void save()} disabled={busy !== null}>
+                    {busy === "save" ? "Saving..." : "Save profile"}
+                  </Button>
+                  {selectedId !== null && !selectedProfile?.active ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => void activate()}
+                      disabled={busy !== null}
+                    >
+                      {busy === "activate" ? "Activating..." : "Activate profile"}
+                    </Button>
+                  ) : null}
+                  <Button variant="outline" onClick={() => void test()} disabled={busy !== null}>
+                    {busy === "test" ? "Testing..." : "Test connection"}
+                  </Button>
+                  {profiles.length > 1 ? (
+                    <Button variant="ghost" onClick={() => void remove()} disabled={busy !== null}>
+                      Delete profile
+                    </Button>
+                  ) : null}
+                </div>
               </div>
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Context window">
-                <Input
-                  type="number"
-                  min={1000}
-                  step={1000}
-                  value={form.contextWindow}
-                  onChange={(event) => update("contextWindow", event.target.value)}
-                />
-              </Field>
-              <Field label="Max tokens">
-                <Input
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={form.maxTokens}
-                  onChange={(event) => update("maxTokens", event.target.value)}
-                />
-              </Field>
-            </div>
-            <StatusMessage>{error}</StatusMessage>
-            {notice ? (
-              <p className="flex items-center gap-2 text-sm text-foreground">
-                <HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} />
-                {notice}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={() => void save()} disabled={busy !== null}>
-                {busy === "save" ? "Saving..." : "Save profile"}
-              </Button>
-              <Button variant="outline" onClick={() => void test()} disabled={busy !== null}>
-                {busy === "test" ? "Testing..." : "Test connection"}
-              </Button>
-              {profiles.length > 1 ? (
-                <Button variant="ghost" onClick={() => void remove()} disabled={busy !== null}>
-                  Delete profile
-                </Button>
-              ) : null}
-            </div>
-          </>
+            </TabsContent>
+          </Tabs>
         )}
       </CardContent>
     </Card>
