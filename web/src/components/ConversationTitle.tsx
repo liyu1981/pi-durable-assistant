@@ -9,11 +9,15 @@ import { useToast } from "../lib/useToast";
 /**
  * Conversation title with inline rename. While editing, the heading itself is
  * replaced by an input holding the current title, so nothing shifts sideways.
+ * In compact mode the title renders at list-card size and can trigger a
+ * selection callback when clicked.
  */
 export function ConversationTitle({
   id,
   title,
   label = title,
+  compact = false,
+  onSelect,
   onRenamed,
 }: {
   id: number;
@@ -21,6 +25,10 @@ export function ConversationTitle({
   title: string;
   /** Heading text when it differs from the stored title, for example a fallback. */
   label?: string;
+  /** Render at list-card size instead of the large page heading. */
+  compact?: boolean;
+  /** Clicking the title text (not the rename pencil) selects the conversation. */
+  onSelect?: () => void;
   onRenamed: (title: string) => void;
 }) {
   const toast = useToast();
@@ -92,7 +100,11 @@ export function ConversationTitle({
               setError(null);
             }
           }}
-          className="h-9 w-full max-w-xl font-heading text-xl font-bold"
+          className={
+            compact
+              ? "h-8 w-full px-2 text-sm font-medium"
+              : "h-9 w-full max-w-xl font-heading text-xl font-bold"
+          }
         />
         {error ? <span className="text-xs text-destructive">{error}</span> : null}
       </span>
@@ -101,12 +113,28 @@ export function ConversationTitle({
 
   return (
     <span className="flex min-w-0 items-center gap-1">
-      <h2 className="truncate font-heading text-xl font-bold tracking-tight" title={label}>
-        {label}
-      </h2>
+      {compact ? (
+        <button
+          type="button"
+          className={
+            onSelect
+              ? "min-w-0 flex-1 cursor-pointer truncate text-left text-sm font-medium hover:underline"
+              : "min-w-0 flex-1 truncate text-left text-sm font-medium"
+          }
+          title={label}
+          onClick={onSelect}
+        >
+          {label}
+        </button>
+      ) : (
+        <h2 className="truncate font-heading text-xl font-bold tracking-tight" title={label}>
+          {label}
+        </h2>
+      )}
       <Button
         variant="ghost"
-        size="icon-sm"
+        size={compact ? "icon-xs" : "icon-sm"}
+        className="shrink-0"
         aria-label="Rename conversation"
         title="Rename conversation"
         onClick={start}

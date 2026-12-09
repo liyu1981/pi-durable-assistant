@@ -4,7 +4,6 @@ import {
   ArrowLeft01Icon,
   BookOpen01Icon,
   BrainIcon,
-  DownloadIcon,
   File01Icon,
   MagicWand01Icon,
   Menu01Icon,
@@ -22,7 +21,7 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai/react";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,8 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { exportUrl, get, post, subscribeView } from "./api/client";
+import { get, post, subscribeView } from "./api/client";
 import type { Conversation, ServerInfo } from "./api/types";
 import type { DrawerPanel } from "./atoms";
 import {
@@ -53,7 +51,6 @@ import {
 import { ArtifactFocusDialog, MermaidLightbox } from "./components/ArtifactViewer";
 import { ChatThread } from "./components/ChatThread";
 import { Composer } from "./components/Composer";
-import { ConversationTitle } from "./components/ConversationTitle";
 import { Drawer, MANAGEMENT_TABS, ManagementTabs } from "./components/Drawer";
 import { ImageLightbox } from "./components/ImageLightbox";
 import { Sidebar } from "./components/Sidebar";
@@ -116,7 +113,6 @@ export function App() {
     [setDrawer, setRightTab],
   );
   const setSystemSettingsOpen = useSetAtom(systemSettingsOpenAtom);
-  const conversations = useAtomValue(conversationsAtom);
   const view = useAtomValue(viewAtom);
   const sseStatus = useAtomValue(sseStatusAtom);
   const toast = useToast();
@@ -261,11 +257,6 @@ export function App() {
     }
   };
 
-  const current = conversations.find((item) => item.id === currentId);
-  const title =
-    currentId === null
-      ? "No conversation selected"
-      : `${current?.forkOf ? "Fork - " : ""}${current?.title || (view?.parentId ? `Subagent session #${currentId}` : "New conversation")}`;
   const connectionVariant =
     sseStatus === "open" ? "default" : sseStatus === "reconnecting" ? "secondary" : "outline";
   const connectionLabel =
@@ -385,51 +376,6 @@ export function App() {
             rightCollapsed ? "lg:mr-0" : "lg:mr-[480px]",
           ].join(" ")}
         >
-          <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-6 py-4">
-            <div className="min-w-0">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Conversation
-              </p>
-              {currentId !== null ? (
-                <ConversationTitle
-                  id={currentId}
-                  title={current?.title ?? ""}
-                  label={title}
-                  onRenamed={(next) =>
-                    setConversations((items) =>
-                      items.map((item) =>
-                        item.id === currentId ? { ...item, title: next } : item,
-                      ),
-                    )
-                  }
-                />
-              ) : (
-                <h2
-                  className="truncate font-heading text-xl font-bold tracking-tight"
-                  title={title}
-                >
-                  {title}
-                </h2>
-              )}
-            </div>
-            {currentId !== null ? (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <a
-                      href={exportUrl(currentId)}
-                      download
-                      className={buttonVariants({ variant: "outline", size: "sm" })}
-                    />
-                  }
-                >
-                  <HugeiconsIcon icon={DownloadIcon} strokeWidth={2} />
-                  Export
-                </TooltipTrigger>
-                <TooltipContent>Download this conversation as Markdown</TooltipContent>
-              </Tooltip>
-            ) : null}
-          </header>
           {view?.parentId ? (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/50 px-6 py-2">
               <Badge variant="secondary">Subagent conversation</Badge>

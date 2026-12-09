@@ -1,4 +1,10 @@
-import { ArchiveIcon, ArchiveRestoreIcon, PlusIcon, TrashIcon } from "@hugeicons/core-free-icons";
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  DownloadIcon,
+  PlusIcon,
+  TrashIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useAtom } from "jotai/react";
 import { useState } from "react";
@@ -7,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { get, post } from "../api/client";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { exportUrl, get, post } from "../api/client";
 import type { Conversation, ServerInfo } from "../api/types";
 import {
   type ConversationFilter,
@@ -20,6 +27,7 @@ import {
 } from "../atoms";
 import { formatListTime, formatTime } from "../lib/format";
 import { useToast } from "../lib/useToast";
+import { ConversationTitle } from "./ConversationTitle";
 import { ConfirmDialog, EmptyState } from "./ui";
 
 interface SidebarProps {
@@ -158,26 +166,35 @@ export function Sidebar({ onSelect, onCreated, onCleared }: SidebarProps) {
                   className={`gap-2 py-3 ${isCurrent ? "ring-1 ring-primary" : ""}`}
                 >
                   <CardContent className="flex flex-col gap-2">
-                    <button
-                      type="button"
-                      className="flex w-full items-baseline justify-between gap-3 text-left"
-                      onClick={() => onSelect(item.id)}
-                    >
-                      <span className="truncate text-sm font-medium" title={item.title}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-1">
                         {item.forkOf ? (
-                          <Badge variant="secondary" className="mr-1">
+                          <Badge variant="secondary" className="shrink-0">
                             Fork
                           </Badge>
                         ) : null}
-                        {item.title || "Untitled conversation"}
-                      </span>
+                        <ConversationTitle
+                          id={item.id}
+                          title={item.title}
+                          label={item.title || "Untitled conversation"}
+                          compact
+                          onSelect={() => onSelect(item.id)}
+                          onRenamed={(next) =>
+                            setConversations((items) =>
+                              items.map((entry) =>
+                                entry.id === item.id ? { ...entry, title: next } : entry,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
                       <span
                         className="shrink-0 text-xs text-muted-foreground"
                         title={formatTime(stamp)}
                       >
                         {formatListTime(stamp)}
                       </span>
-                    </button>
+                    </div>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         variant="ghost"
@@ -203,6 +220,23 @@ export function Sidebar({ onSelect, onCreated, onCleared }: SidebarProps) {
                         <HugeiconsIcon icon={TrashIcon} strokeWidth={2} />
                         Remove
                       </Button>
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <a
+                              href={exportUrl(item.id)}
+                              download
+                              aria-label={`Export ${item.title || "conversation"}`}
+                              title="Download this conversation as Markdown"
+                              className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                            />
+                          }
+                        >
+                          <HugeiconsIcon icon={DownloadIcon} strokeWidth={2} className="size-3.5" />
+                          Export
+                        </TooltipTrigger>
+                        <TooltipContent>Download this conversation as Markdown</TooltipContent>
+                      </Tooltip>
                     </div>
                   </CardContent>
                 </Card>
