@@ -7,7 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { shrinkSettingsAtom } from "../atoms";
+import { htmlPreviewTrustedAtom, shrinkSettingsAtom } from "../atoms";
 import { SHRINK_PRESETS, type ShrinkPreset } from "../lib/imageShrink";
 import { SwitchField } from "./ui";
 
@@ -16,6 +16,7 @@ const PRESET_ORDER: ShrinkPreset[] = ["small", "medium", "large"];
 /** Settings for conversation behavior, shown in the "Conversation" tab. */
 export function ConversationPanel() {
   const [shrink, setShrink] = useAtom(shrinkSettingsAtom);
+  const [trustedHtml, setTrustedHtml] = useAtom(htmlPreviewTrustedAtom);
   const preset = SHRINK_PRESETS[shrink.preset] ?? SHRINK_PRESETS.small;
 
   return (
@@ -69,6 +70,27 @@ export function ConversationPanel() {
             {shrink.enabled
               ? `Images are resized to at most ${preset.maxDimension}px on the longest side and encoded at ${preset.quality}% quality.`
               : "Images upload at their original size (HEIC/HEIF is still converted for the browser)."}
+          </p>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <div>
+          <h3 className="font-heading text-lg font-semibold tracking-tight">HTML previews</h3>
+          <p className="text-sm text-muted-foreground">
+            Control how HTML artifact files are previewed.
+          </p>
+        </div>
+        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-muted/40 p-4">
+          <SwitchField
+            label="Trust HTML previews"
+            checked={trustedHtml}
+            onCheckedChange={setTrustedHtml}
+          />
+          <p className="text-xs text-muted-foreground">
+            {trustedHtml
+              ? "Previews load the artifact directly, so its scripts and external resources run. Only enable this for artifacts you trust."
+              : "Previews are sanitized and rendered in a locked-down iframe; scripts and external resources stay blocked."}
           </p>
         </div>
       </section>

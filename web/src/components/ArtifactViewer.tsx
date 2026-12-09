@@ -32,6 +32,7 @@ import {
   type ArtifactRef,
   artifactViewerAtom,
   artifactViewerThemeAtom,
+  htmlPreviewTrustedAtom,
   mermaidLightboxAtom,
 } from "../atoms";
 import {
@@ -221,9 +222,11 @@ function FilePreview({
   const scrollHostRef = useThinScrollbars();
   useMermaidLightbox(scrollHostRef);
   const setTheme = useSetAtom(artifactViewerThemeAtom);
+  const trustedHtml = useAtomValue(htmlPreviewTrustedAtom);
   const [renderError, setRenderError] = useState<string | null>(null);
   const name = artifactFileName(ref);
   const kind = artifactKind(name);
+  const isHtml = /\.(html|htm)$/i.test(name);
 
   const onEvent = useCallback<ViewerEventHandler>(
     (event) => {
@@ -252,6 +255,20 @@ function FilePreview({
     return (
       <div ref={scrollHostRef} className={frameClass}>
         <img src={url} alt={name} className="size-full object-contain" />
+      </div>
+    );
+  }
+  // Trusted mode: load the artifact directly so its scripts and external
+  // resources run, instead of the file viewer's sanitized static preview.
+  if (isHtml && trustedHtml) {
+    return (
+      <div ref={scrollHostRef} className={frameClass}>
+        <iframe
+          src={artifactRawUrl(ref.artifactId, ref.path)}
+          title={name}
+          className="size-full border-0 bg-background"
+          referrerPolicy="no-referrer"
+        />
       </div>
     );
   }

@@ -49,6 +49,11 @@ export const shrinkSettingsAtom = atomWithStorage<ShrinkSettings>(
   DEFAULT_SHRINK_SETTINGS,
 );
 
+/** Artifact HTML preview trust: when true the preview loads the artifact
+ *  directly (scripts and external resources run); when false previews are
+ *  sanitized and rendered sandboxed by the file viewer. */
+export const htmlPreviewTrustedAtom = atomWithStorage("pi.htmlPreviewTrusted", true);
+
 /** Task-center data and UI state. */
 export const managementAtom = atom<Management | null>(null);
 export const personalAtom = atom<PersonalData | null>(null);
