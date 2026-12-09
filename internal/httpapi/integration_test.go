@@ -27,6 +27,7 @@ type testClient struct {
 	base          string
 	client        *http.Client
 	confirmations *artifacts.ConfirmationStore
+	rt            *runtime.Runtime
 }
 
 func newTestServer(t *testing.T) *testClient {
@@ -58,7 +59,7 @@ func newTestServer(t *testing.T) *testClient {
 	httpServer := httptest.NewServer(server)
 	t.Cleanup(httpServer.Close)
 	client := &http.Client{}
-	return &testClient{t: t, base: httpServer.URL, client: client, confirmations: rt.Confirmations}
+	return &testClient{t: t, base: httpServer.URL, client: client, confirmations: rt.Confirmations, rt: rt}
 }
 
 func (c *testClient) do(method, path string, body any) (int, map[string]any) {

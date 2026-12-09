@@ -74,6 +74,13 @@ func call(id, name string, args map[string]any) toolCall {
 // step reproduces the original deterministic demo script:
 // add three todos -> wait 10 seconds -> mark them done -> final answer.
 func step(request chatRequest) choice {
+	// Title generation sends a system prompt asking for a single-line title;
+	// answer it with a fixed title instead of the tool-call demo script.
+	for _, item := range request.Messages {
+		if item.Role == "system" && strings.Contains(string(item.Content), "conversation title") {
+			return choice{Index: 0, Message: message{Role: "assistant", Content: textContent("Durable workflows demo")}, FinishReason: "stop"}
+		}
+	}
 	replies := 0
 	for _, item := range request.Messages {
 		if item.Role == "assistant" && len(item.ToolCalls) > 0 {

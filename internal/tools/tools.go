@@ -476,11 +476,12 @@ var RetitleConversation = harness.DefineTool(durable.ToolRegistration{
 
 // autoTitleHook asks for a title task after the first successful answer.
 func autoTitleHook(ctx context.Context, run harness.RunSummary, api harness.HookApi) (*harness.RunEndTasks, error) {
-	state, err := api.MemoCandidate(ctx, "auto-title-state", "requested")
-	if err != nil {
+	// Crash-replay guard: memos are shared between this generation task and its
+	// hook, so an existing memo means this run already asked for the title.
+	// (MemoCandidate cannot distinguish a fresh save from an existing winner.)
+	if _, ok, err := api.Memo(ctx, "auto-title-state"); err != nil {
 		return nil, err
-	}
-	if value, ok := state.(string); ok && value == "requested" {
+	} else if ok {
 		return nil, nil
 	}
 	index, err := durable.Snapshot[docs.IndexDoc](ctx, api, docs.Index)
@@ -498,10 +499,12 @@ func autoTitleHook(ctx context.Context, run harness.RunSummary, api harness.Hook
 		return nil, nil
 	}
 	firstUser, answer := "", ""
+	userMessages := 0
 	for _, entry := range page.Items {
 		for _, message := range entry.Model {
 			switch typed := message.(type) {
 			case ai.UserMessage:
+				userMessages++
 				if firstUser == "" {
 					firstUser, _ = attachments.SplitUserContent(typed.Content)
 				}
@@ -512,8 +515,16 @@ func autoTitleHook(ctx context.Context, run harness.RunSummary, api harness.Hook
 			}
 		}
 	}
-	if firstUser == "" || answer == "" {
+	// Title only after the first exchange. Memos do not span messages (each
+	// message is its own generation task), so counting user messages is what
+	// keeps later turns from re-requesting a title; user/fork titles are
+	// already protected by the index check above.
+	if userMessages > 1 || firstUser == "" || answer == "" {
 		return nil, nil
+	}
+	// Record the ask before returning it so a crash replay cannot double-request.
+	if _, err := api.MemoCandidate(ctx, "auto-title-state", "requested"); err != nil {
+		return nil, err
 	}
 	input, err := durable.ToJsonValue(tasks.TitleInput{FirstUser: firstUser, Answer: answer})
 	if err != nil {

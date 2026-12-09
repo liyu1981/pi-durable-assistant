@@ -515,10 +515,10 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request) {
 		if len(runes) > 20 {
 			runes = runes[:20]
 		}
-		for _, item := range index.Items {
-			if item.ID == int64(conversation.Id()) && item.Title == "New conversation" {
-				item.Title = string(runes)
-				item.TitleSource = "auto"
+		for i := range index.Items {
+			if index.Items[i].ID == int64(conversation.Id()) && index.Items[i].Title == "New conversation" {
+				index.Items[i].Title = string(runes)
+				index.Items[i].TitleSource = "auto"
 			}
 		}
 		return nil, writeIndex(draft, index)
