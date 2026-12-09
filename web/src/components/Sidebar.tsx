@@ -25,7 +25,8 @@ import { ConfirmDialog, EmptyState } from "./ui";
 interface SidebarProps {
   onSelect: (id: number) => void;
   onCreated: (id: number) => void;
-  /** Called when the open conversation is removed, so the ?c= param can clear. */
+  /** Called when the open conversation is removed, so the app can reset the
+   *  open conversation route. */
   onCleared: () => void;
 }
 

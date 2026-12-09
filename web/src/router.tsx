@@ -3,18 +3,26 @@ import { App } from "./App";
 
 const rootRoute = createRootRoute();
 
-/** The single workspace page; the open conversation is the ?c=<id> search param. */
+/** Workspace without an open conversation; App redirects to the latest one. */
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
   component: App,
-  validateSearch: (search: Record<string, unknown>) => {
-    const raw = typeof search.c === "string" ? search.c.trim() : "";
-    return { c: /^\d+$/.test(raw) ? Number(raw) : undefined };
-  },
 });
 
-const routeTree = rootRoute.addChildren([indexRoute]);
+/** The workspace page with a conversation open at /c/<id>. */
+const conversationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/c/$conversationId",
+  component: App,
+  parseParams: (params) => {
+    const raw = params.conversationId ?? "";
+    return { conversationId: /^\d+$/.test(raw) ? Number(raw) : null };
+  },
+  stringifyParams: (params) => ({ conversationId: String(params.conversationId) }),
+});
+
+const routeTree = rootRoute.addChildren([indexRoute, conversationRoute]);
 
 export const router = createRouter({ routeTree });
 

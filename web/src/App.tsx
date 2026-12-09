@@ -17,7 +17,7 @@ import {
   Wifi01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom } from "jotai/react";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -58,7 +58,6 @@ import { Sidebar } from "./components/Sidebar";
 import { SystemSettingsDialog } from "./components/SystemSettingsDialog";
 import { ToastContainer } from "./components/ToastContainer";
 import { useToast } from "./lib/useToast";
-import { router } from "./router";
 
 const PANEL_ICON: Record<DrawerPanel, typeof SettingsIcon> = {
   status: ActivityIcon,
@@ -72,10 +71,13 @@ const PANEL_ICON: Record<DrawerPanel, typeof SettingsIcon> = {
 };
 
 export function App() {
-  // The ?c= search param is the source of truth for the open conversation.
-  const { c: urlConversationId } = useSearch({ from: "/" });
+  // The /c/<id> route path is the source of truth for the open conversation.
+  const routeParams = useParams({ strict: false });
+  const urlConversationId =
+    typeof routeParams.conversationId === "number" ? routeParams.conversationId : undefined;
   const currentId = urlConversationId ?? null;
   const navigate = useNavigate();
+  const onIndexRoute = urlConversationId === undefined && window.location.pathname === "/";
   const [leftCollapsed, setLeftCollapsed] = useAtom(leftPanelCollapsedAtom);
   const [rightCollapsed, setRightCollapsed] = useAtom(rightPanelCollapsedAtom);
   // Delay the icon swap until the panel and trigger have finished moving together.
@@ -142,7 +144,7 @@ export function App() {
       setView(null);
       setPendingRemove(null);
       setMobileNav(false);
-      void navigate({ to: "/", search: (previous) => ({ ...previous, c: id }) });
+      void navigate({ to: "/c/$conversationId", params: { conversationId: id } });
     },
     [currentId, navigate, setView, setPendingRemove],
   );
@@ -154,7 +156,7 @@ export function App() {
       setPendingRemove(null);
       setMobileNav(false);
       setView(null);
-      void navigate({ to: "/", search: (previous) => ({ ...previous, c: created.id }) });
+      void navigate({ to: "/c/$conversationId", params: { conversationId: created.id } });
       await refreshConversations();
       return created.id;
     } catch (error) {
@@ -166,16 +168,17 @@ export function App() {
     }
   }, [setFilter, setPendingRemove, navigate, setView, refreshConversations, toast]);
 
+  // On the bare index route, redirect to the most recent conversation, or
+  // create and open a fresh one when the list is empty.
   useEffect(() => {
+    if (!onIndexRoute || currentId !== null) return;
     let cancelled = false;
     const initialise = async () => {
       try {
         const list = await get<Conversation[]>("/api/conversations");
         if (cancelled) return;
         setConversations(list);
-        // Read the deep-linked conversation from the router's current location.
-        const urlId = router.state.location.search.c;
-        let chosen = urlId ?? list.find((item) => !item.archivedAt)?.id ?? null;
+        let chosen = list.find((item) => !item.archivedAt)?.id ?? null;
         if (chosen === null && list.length === 0) {
           const created = await post<{ id: number }>("/api/conversations", {});
           if (cancelled) return;
@@ -184,8 +187,8 @@ export function App() {
         }
         if (chosen !== null) {
           void navigate({
-            to: "/",
-            search: (previous) => ({ ...previous, c: chosen }),
+            to: "/c/$conversationId",
+            params: { conversationId: chosen },
             replace: true,
           });
         }
@@ -201,7 +204,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [setConversations, navigate, refreshInfo, toast]);
+  }, [onIndexRoute, currentId, setConversations, navigate, refreshInfo, toast]);
 
   useEffect(() => {
     if (currentId === null) {
@@ -233,13 +236,10 @@ export function App() {
     return () => clearInterval(timer);
   }, [refreshConversations]);
 
-  /** Drops ?c= so no conversation is open (e.g. after removing the current one). */
+  /** Returns to the index route so no conversation stays open (e.g. after
+   *  removing the current one); the index effect then picks the latest one. */
   const clearSelection = useCallback(() => {
-    void navigate({
-      to: "/",
-      search: () => ({ c: undefined }),
-      replace: true,
-    });
+    void navigate({ to: "/", replace: true });
   }, [navigate]);
 
   const fork = async (entryId: number) => {
