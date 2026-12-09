@@ -1,9 +1,17 @@
-import { File01Icon, PinIcon, RefreshIcon } from "@hugeicons/core-free-icons";
+import { Alert02Icon, File01Icon, PinIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSetAtom } from "jotai/react";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import {
   decideArtifactConfirmation,
   getArtifactConfirmations,
@@ -95,122 +103,144 @@ export function ArtifactsPanel() {
   if (loading) return <LoadingState label="Loading artifacts" />;
 
   return (
-    <div className="flex flex-col gap-6 text-sm">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h3 className="font-heading text-lg font-semibold">Artifacts</h3>
-          <p className="text-xs text-muted-foreground">
-            Files created by the assistant. Pinned folders never expire.
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          size="icon-sm"
-          onClick={() => void refresh()}
-          aria-label="Refresh artifacts"
-        >
-          <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} />
-        </Button>
-      </div>
+    <div className="flex flex-col gap-4 text-sm">
       <StatusMessage>{error}</StatusMessage>
 
       {confirmations.length > 0 ? (
-        <section className="flex flex-col gap-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Pending requests
-          </h4>
-          {confirmations.map((item) => (
-            <div key={item.id} className="flex flex-col gap-2 rounded-2xl border border-border p-3">
-              <p className="text-xs text-muted-foreground">
-                Agent requested <strong>{item.action}</strong> for {item.artifactId}
-              </p>
-              {item.context ? <p className="text-sm">{item.context}</p> : null}
-              <div className="flex gap-2">
-                <Button size="sm" onClick={() => void decide(item.id, "approve")}>
-                  Approve
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => void decide(item.id, "reject")}>
-                  Reject
-                </Button>
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
+              Pending requests
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {confirmations.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-col gap-2 rounded-2xl border border-border p-3"
+              >
+                <p className="text-xs text-muted-foreground">
+                  Agent requested <strong>{item.action}</strong> for {item.artifactId}
+                </p>
+                {item.context ? <p className="text-sm">{item.context}</p> : null}
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={() => void decide(item.id, "approve")}>
+                    Approve
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void decide(item.id, "reject")}
+                  >
+                    Reject
+                  </Button>
+                </div>
               </div>
-            </div>
-          ))}
-        </section>
+            ))}
+          </CardContent>
+        </Card>
       ) : null}
 
-      <section className="flex flex-col gap-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Folders
-        </h4>
-        {artifacts.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No artifacts yet.</p>
-        ) : (
-          artifacts.map((artifact) => (
-            <button
-              key={artifact.id}
-              type="button"
-              onClick={() => setSelected(artifact.id)}
-              className={`flex items-center gap-2 rounded-2xl border p-3 text-left transition ${
-                selected === artifact.id
-                  ? "border-primary bg-primary/5"
-                  : "border-border hover:bg-muted"
-              }`}
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <HugeiconsIcon icon={File01Icon} strokeWidth={2} />
+            Artifact folders
+          </CardTitle>
+          <CardDescription>
+            Files created by the assistant. Pinned folders never expire.
+          </CardDescription>
+          <CardAction>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={() => void refresh()}
+              aria-label="Refresh artifacts"
             >
-              <HugeiconsIcon
-                icon={File01Icon}
-                strokeWidth={2}
-                className="size-4 shrink-0 text-muted-foreground"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-mono text-xs">{artifact.id}</span>
-                <span className="block text-xs text-muted-foreground">
-                  {formatBytes(artifact.sizeBytes)} ·{" "}
-                  {new Date(artifact.updatedAt).toLocaleString()}
-                </span>
-              </span>
-              {artifact.pinned ? <Badge variant="secondary">Pinned</Badge> : null}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={artifact.pinned ? "Unpin artifact" : "Pin artifact"}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void changePin(artifact);
-                }}
-              >
-                <HugeiconsIcon icon={PinIcon} strokeWidth={2} />
-              </Button>
-            </button>
-          ))
-        )}
-      </section>
-
-      {selected ? (
-        <section className="flex flex-col gap-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Files
-          </h4>
-          {files.length === 0 ? (
-            <p className="text-xs text-muted-foreground">This artifact is empty.</p>
+              <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} />
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          {artifacts.length === 0 ? (
+            <p className="text-xs text-muted-foreground">No artifacts yet.</p>
           ) : (
-            files.map((file) => (
+            artifacts.map((artifact) => (
               <button
-                key={file.path}
+                key={artifact.id}
                 type="button"
-                onClick={() => setViewer({ artifactId: selected, path: file.path })}
-                className="flex items-center gap-2 rounded-2xl border border-border px-3 py-2 text-left hover:bg-muted"
+                onClick={() => setSelected(artifact.id)}
+                className={`flex items-center gap-2 rounded-2xl border p-3 text-left transition ${
+                  selected === artifact.id
+                    ? "border-primary bg-primary/5"
+                    : "border-border hover:bg-muted"
+                }`}
               >
                 <HugeiconsIcon
                   icon={File01Icon}
                   strokeWidth={2}
                   className="size-4 shrink-0 text-muted-foreground"
                 />
-                <span className="min-w-0 flex-1 truncate font-mono text-xs">{file.path}</span>
-                <span className="text-xs text-muted-foreground">{formatBytes(file.sizeBytes)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-mono text-xs">{artifact.id}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {formatBytes(artifact.sizeBytes)} ·{" "}
+                    {new Date(artifact.updatedAt).toLocaleString()}
+                  </span>
+                </span>
+                {artifact.pinned ? <Badge variant="secondary">Pinned</Badge> : null}
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={artifact.pinned ? "Unpin artifact" : "Pin artifact"}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void changePin(artifact);
+                  }}
+                >
+                  <HugeiconsIcon icon={PinIcon} strokeWidth={2} />
+                </Button>
               </button>
             ))
           )}
-        </section>
+        </CardContent>
+      </Card>
+
+      {selected ? (
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <HugeiconsIcon icon={File01Icon} strokeWidth={2} />
+              Files
+            </CardTitle>
+            <CardDescription className="break-all font-mono text-xs">{selected}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {files.length === 0 ? (
+              <p className="text-xs text-muted-foreground">This artifact is empty.</p>
+            ) : (
+              files.map((file) => (
+                <button
+                  key={file.path}
+                  type="button"
+                  onClick={() => setViewer({ artifactId: selected, path: file.path })}
+                  className="flex items-center gap-2 rounded-2xl border border-border px-3 py-2 text-left hover:bg-muted"
+                >
+                  <HugeiconsIcon
+                    icon={File01Icon}
+                    strokeWidth={2}
+                    className="size-4 shrink-0 text-muted-foreground"
+                  />
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs">{file.path}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {formatBytes(file.sizeBytes)}
+                  </span>
+                </button>
+              ))
+            )}
+          </CardContent>
+        </Card>
       ) : null}
     </div>
   );
