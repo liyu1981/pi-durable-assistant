@@ -25,8 +25,8 @@ export const SHRINK_PRESETS: Record<
   large: { label: "Large", maxDimension: 1344, quality: 85 },
 };
 
-/** Default preset: the LLM input limit. */
-export const DEFAULT_PRESET: ShrinkPreset = "large";
+/** Default preset: the smallest quality preset. */
+export const DEFAULT_PRESET: ShrinkPreset = "small";
 
 export interface ShrinkSettings {
   /** Whether uploads are shrunk at all; when false the original file is sent. */

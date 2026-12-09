@@ -65,6 +65,14 @@ export interface MermaidLightboxState {
 /** Rendered Mermaid diagram sent to the full-screen lightbox. */
 export const mermaidLightboxAtom = atom<MermaidLightboxState | null>(null);
 
+export interface ImageLightboxState {
+  url: string;
+  name: string;
+}
+
+/** Image preview sent to the full-screen image lightbox. */
+export const imageLightboxAtom = atom<ImageLightboxState | null>(null);
+
 export interface ArtifactRef {
   artifactId: string;
   path: string;

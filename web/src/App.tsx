@@ -54,6 +54,7 @@ import { ChatThread } from "./components/ChatThread";
 import { Composer } from "./components/Composer";
 import { ConversationTitle } from "./components/ConversationTitle";
 import { Drawer, MANAGEMENT_TABS, ManagementTabs } from "./components/Drawer";
+import { ImageLightbox } from "./components/ImageLightbox";
 import { Sidebar } from "./components/Sidebar";
 import { SystemSettingsDialog } from "./components/SystemSettingsDialog";
 import { ToastContainer } from "./components/ToastContainer";
@@ -493,6 +494,7 @@ export function App() {
       <SystemSettingsDialog />
       <ArtifactFocusDialog />
       <MermaidLightbox />
+      <ImageLightbox />
       <ToastContainer />
     </div>
   );

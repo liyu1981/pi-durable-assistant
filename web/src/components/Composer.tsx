@@ -21,6 +21,7 @@ import {
   busyAtom,
   currentConversationIdAtom,
   draftAtom,
+  imageLightboxAtom,
   llmProfilesAtom,
   type PendingAttachment,
   sendingAtom,
@@ -37,7 +38,6 @@ import {
   shrinkImage,
 } from "../lib/imageShrink";
 import { useToast } from "../lib/useToast";
-import { ImageShrinkControl } from "./ImageShrinkControl";
 import { SwitchField } from "./ui";
 
 const TEXT_EXTENSIONS = new Set([
@@ -249,6 +249,7 @@ export function Composer({ onEnsureConversation, onSent }: ComposerProps) {
   const [profiles, setProfiles] = useAtom(llmProfilesAtom);
   const [activeProfileId, setActiveProfileId] = useAtom(activeLLMProfileIdAtom);
   const setSystemSettingsOpen = useSetAtom(systemSettingsOpenAtom);
+  const setImageLightbox = useSetAtom(imageLightboxAtom);
   const [steer, setSteer] = useAtom(steerAtom);
   const shrink = useAtomValue(shrinkSettingsAtom);
   const currentId = useAtomValue(currentConversationIdAtom);
@@ -441,17 +442,26 @@ export function Composer({ onEnsureConversation, onSent }: ComposerProps) {
           <ul className="flex flex-wrap gap-2" aria-label="Attachments">
             {attachments.map((attachment, index) => {
               const key = keyFor(attachment.name);
+              const previewUrl = attachment.previewUrl;
               return (
                 <li
                   key={key}
                   className="flex items-center gap-2 rounded-2xl border border-border bg-muted/50 px-2 py-1"
                 >
-                  {attachment.previewUrl ? (
-                    <img
-                      src={attachment.previewUrl}
-                      alt=""
-                      className="size-9 shrink-0 rounded-lg border border-border object-cover"
-                    />
+                  {previewUrl ? (
+                    <button
+                      type="button"
+                      className="shrink-0 cursor-zoom-in rounded-lg"
+                      aria-label={`Preview ${attachment.name}`}
+                      title="Click to preview"
+                      onClick={() => setImageLightbox({ url: previewUrl, name: attachment.name })}
+                    >
+                      <img
+                        src={previewUrl}
+                        alt=""
+                        className="size-9 rounded-lg border border-border object-cover"
+                      />
+                    </button>
                   ) : (
                     <HugeiconsIcon
                       icon={PaperclipIcon}
@@ -538,7 +548,6 @@ export function Composer({ onEnsureConversation, onSent }: ComposerProps) {
                 <HugeiconsIcon icon={PaperclipIcon} strokeWidth={2} />
                 Attach
               </Button>
-              <ImageShrinkControl />
               {busy ? (
                 <SwitchField label="Steer" checked={steer} onCheckedChange={setSteer} />
               ) : desktop ? (

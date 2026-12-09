@@ -1,4 +1,4 @@
-import { InfoIcon, SettingsIcon } from "@hugeicons/core-free-icons";
+import { Image01Icon, InfoIcon, SettingsIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useAtom } from "jotai/react";
 import {
@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { systemSettingsOpenAtom } from "../atoms";
+import { ConversationPanel } from "./ConversationPanel";
 import { SettingsPanel } from "./SettingsPanel";
 
 function AboutPanel() {
@@ -58,7 +59,7 @@ export function SystemSettingsDialog() {
           </span>
           <DialogTitle className="text-lg font-semibold">Setting</DialogTitle>
           <DialogDescription className="sr-only">
-            Manage the model provider and read about this installation.
+            Manage the model provider, conversation behavior, and read about this installation.
           </DialogDescription>
         </DialogHeader>
         <Tabs
@@ -74,6 +75,13 @@ export function SystemSettingsDialog() {
               Models
             </TabsTrigger>
             <TabsTrigger
+              value="conversation"
+              className="md:h-auto! md:w-full md:flex-none! md:justify-start"
+            >
+              <HugeiconsIcon icon={Image01Icon} strokeWidth={2} />
+              Conversation
+            </TabsTrigger>
+            <TabsTrigger
               value="about"
               className="md:h-auto! md:w-full md:flex-none! md:justify-start"
             >
@@ -83,6 +91,9 @@ export function SystemSettingsDialog() {
           </TabsList>
           <TabsContent value="models" className="min-h-0 min-w-0 overflow-y-auto">
             <SettingsPanel />
+          </TabsContent>
+          <TabsContent value="conversation" className="min-h-0 min-w-0 overflow-y-auto">
+            <ConversationPanel />
           </TabsContent>
           <TabsContent value="about" className="min-h-0 min-w-0 overflow-y-auto">
             <AboutPanel />
