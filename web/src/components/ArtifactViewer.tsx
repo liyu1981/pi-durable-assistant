@@ -10,6 +10,7 @@ import {
   CopyIcon,
   DownloadIcon,
   ExpandIcon,
+  FlashIcon,
   Maximize01Icon,
   Minimize01Icon,
   ZoomInIcon,
@@ -32,8 +33,9 @@ import {
   type ArtifactRef,
   artifactViewerAtom,
   artifactViewerThemeAtom,
-  htmlPreviewTrustedAtom,
+  htmlPreviewModeAtom,
   mermaidLightboxAtom,
+  trustedHtmlArtifactsAtom,
 } from "../atoms";
 import {
   artifactFileName,
@@ -222,11 +224,15 @@ function FilePreview({
   const scrollHostRef = useThinScrollbars();
   useMermaidLightbox(scrollHostRef);
   const setTheme = useSetAtom(artifactViewerThemeAtom);
-  const trustedHtml = useAtomValue(htmlPreviewTrustedAtom);
+  const htmlMode = useAtomValue(htmlPreviewModeAtom);
+  const trustedArtifacts = useAtomValue(trustedHtmlArtifactsAtom);
+  const setTrustedArtifacts = useSetAtom(trustedHtmlArtifactsAtom);
   const [renderError, setRenderError] = useState<string | null>(null);
   const name = artifactFileName(ref);
   const kind = artifactKind(name);
   const isHtml = /\.(html|htm)$/i.test(name);
+  const artifactKey = `${ref.artifactId}/${ref.path}`;
+  const trustedHtml = isHtml && (htmlMode === "always" || trustedArtifacts.has(artifactKey));
 
   const onEvent = useCallback<ViewerEventHandler>(
     (event) => {
@@ -273,6 +279,34 @@ function FilePreview({
     );
   }
   if (!options) return <p className="p-3 text-xs text-muted-foreground">Loading viewer...</p>;
+  // On-demand mode: show the sanitized preview plus a button that swaps this
+  // card for the trusted (script-running) rendering.
+  if (isHtml && htmlMode === "on-demand") {
+    return (
+      <div ref={scrollHostRef} className={`${frameClass} relative`}>
+        <Suspense fallback={<p className="p-3 text-xs text-muted-foreground">Loading viewer...</p>}>
+          <FileViewer
+            ref={viewerRef}
+            url={url}
+            filename={name}
+            options={options}
+            onEvent={onEvent}
+            onStateChange={onStateChange}
+          />
+        </Suspense>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="absolute right-3 top-3 z-10 gap-1 shadow-md"
+          aria-label="Trust this HTML preview and run its scripts"
+          onClick={() => setTrustedArtifacts((previous) => new Set(previous).add(artifactKey))}
+        >
+          <HugeiconsIcon icon={FlashIcon} strokeWidth={2} />
+          Trust &amp; run scripts
+        </Button>
+      </div>
+    );
+  }
   return (
     <div ref={scrollHostRef} className={frameClass}>
       <Suspense fallback={<p className="p-3 text-xs text-muted-foreground">Loading viewer...</p>}>

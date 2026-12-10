@@ -49,10 +49,19 @@ export const shrinkSettingsAtom = atomWithStorage<ShrinkSettings>(
   DEFAULT_SHRINK_SETTINGS,
 );
 
-/** Artifact HTML preview trust: when true the preview loads the artifact
- *  directly (scripts and external resources run); when false previews are
- *  sanitized and rendered sandboxed by the file viewer. */
-export const htmlPreviewTrustedAtom = atomWithStorage("pi.htmlPreviewTrusted", true);
+/** How artifact HTML previews are rendered: on demand shows the sanitized
+ *  preview with a per-file trust button (default), always loads the artifact
+ *  directly (scripts and external resources run), blocked keeps previews
+ *  sanitized with no trust option. */
+export type HtmlPreviewMode = "on-demand" | "always" | "blocked";
+
+export const htmlPreviewModeAtom = atomWithStorage<HtmlPreviewMode>(
+  "pi.htmlPreviewMode",
+  "on-demand",
+);
+
+/** Artifact refs individually trusted via the on-demand trust button, session-only. */
+export const trustedHtmlArtifactsAtom = atom<Set<string>>(new Set<string>());
 
 /** Task-center data and UI state. */
 export const managementAtom = atom<Management | null>(null);

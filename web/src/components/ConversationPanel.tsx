@@ -7,7 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { htmlPreviewTrustedAtom, shrinkSettingsAtom } from "../atoms";
+import { type HtmlPreviewMode, htmlPreviewModeAtom, shrinkSettingsAtom } from "../atoms";
 import { SHRINK_PRESETS, type ShrinkPreset } from "../lib/imageShrink";
 import { SwitchField } from "./ui";
 
@@ -16,8 +16,14 @@ const PRESET_ORDER: ShrinkPreset[] = ["small", "medium", "large"];
 /** Settings for conversation behavior, shown in the "Conversation" tab. */
 export function ConversationPanel() {
   const [shrink, setShrink] = useAtom(shrinkSettingsAtom);
-  const [trustedHtml, setTrustedHtml] = useAtom(htmlPreviewTrustedAtom);
+  const [htmlMode, setHtmlMode] = useAtom(htmlPreviewModeAtom);
   const preset = SHRINK_PRESETS[shrink.preset] ?? SHRINK_PRESETS.small;
+  const htmlModeDescription =
+    htmlMode === "on-demand"
+      ? "Previews start sanitized; each HTML preview offers a button to trust it and run its scripts and external resources."
+      : htmlMode === "always"
+        ? "Previews load the artifact directly, so its scripts and external resources run. Only use this for artifacts you trust."
+        : "Previews stay sanitized and locked down; scripts and external resources never run.";
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
@@ -82,16 +88,33 @@ export function ConversationPanel() {
           </p>
         </div>
         <div className="flex flex-col gap-3 rounded-2xl border border-border bg-muted/40 p-4">
-          <SwitchField
-            label="Trust HTML previews"
-            checked={trustedHtml}
-            onCheckedChange={setTrustedHtml}
-          />
-          <p className="text-xs text-muted-foreground">
-            {trustedHtml
-              ? "Previews load the artifact directly, so its scripts and external resources run. Only enable this for artifacts you trust."
-              : "Previews are sanitized and rendered in a locked-down iframe; scripts and external resources stay blocked."}
-          </p>
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="html-preview-mode" className="shrink-0 font-normal">
+              Mode
+            </Label>
+            <Select
+              value={htmlMode}
+              onValueChange={(value) => {
+                if (!value) return;
+                setHtmlMode(value as HtmlPreviewMode);
+              }}
+            >
+              <SelectTrigger
+                id="html-preview-mode"
+                size="sm"
+                className="w-52"
+                aria-label="HTML preview mode"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="on-demand">On demand</SelectItem>
+                <SelectItem value="always">Always trust</SelectItem>
+                <SelectItem value="blocked">Blocked</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <p className="text-xs text-muted-foreground">{htmlModeDescription}</p>
         </div>
       </section>
     </div>
